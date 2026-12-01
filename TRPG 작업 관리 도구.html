@@ -50246,7 +50246,7 @@ function renderRbChapterList() {
   function chapterItemHtml(c, depth) {
     var isSub = depth > 0;
     var isActive = c.id === (currentRulebookTocId || currentChapterId);
-    var padLeft = 14 + Math.min(Math.max(depth, 0), 6) * 16;
+    var padLeft = 14 + Math.min(Math.max(depth, 0), 6) * 8;
     var hasChildren = (childMap.get(c.id) || []).length > 0;
     var isCollapsed = !!c.tocCollapsed;
     var foldBtn = hasChildren
@@ -50272,7 +50272,7 @@ function renderRbChapterList() {
     });
     return rows.map(function(row) {
       var index = _rbTocHeadings.push(row) - 1;
-      var pad = 24 + Math.min(Math.max(depth, 0), 6) * 16 + row.level * 10;
+      var pad = 24 + Math.min(Math.max(depth, 0), 6) * 8 + row.level * 10;
       return '<button class="rb-toc-heading toc-heading-' + row.level + '" style="padding-left:' + pad + 'px" onclick="rbJumpToHeading(' + index + ')" title="' + esc(row.text) + '">' + esc(row.text) + '</button>';
     }).join('');
   }
