@@ -3726,6 +3726,11 @@ p.tb-title { font-size: 30px; font-weight: 400; color: #111; line-height: 1.3; m
 /* 줄간격 등으로 감싼 요소(두 겹까지) 안의 처음·마지막 제목도 같게(#439) */
 :is([contenteditable] > :first-child, [contenteditable] > :first-child > :first-child) > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
 :is([contenteditable] > :last-child, [contenteditable] > :last-child > :last-child) > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0.12em; }
+/* 나눔명조가 줄 자체에 걸리면 글자가 줄 상자 위쪽에 앉으므로 보정 방향을 바꾼다(#461). 글머리 항목은 기호 줄이 위를 채운다 */
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title)[style*="Nanum Myeongjo"]:last-child,
+[contenteditable] :is(li, span, div)[style*="Nanum Myeongjo"] > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0 !important; }
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title)[style*="Nanum Myeongjo"]:first-child:not(li > *),
+[contenteditable] :is(li, span, div)[style*="Nanum Myeongjo"] > :is(h1, h2, h3, h4, p.tb-title):first-child { margin-top: 0.16em !important; }
 /* 글자 없는 제목은 커서만 보이므로 같은 보정을 위·아래로 나눈다(#456) */
 [contenteditable] :is(h1, h2, h3, h4, p.tb-title):only-child:has(> br:only-child):not(:is(h1, h2, h3, h4, p, li) *) { margin-top: 0.06em !important; margin-bottom: 0.06em !important; }
 [contenteditable="true"] span[style*="font-family"]:not(:has(:is(br, div, p, li, ul, ol, blockquote, h1, h2, h3, h4))) { line-height: 0; }
@@ -29397,6 +29402,11 @@ function isDefaultFontName(name) {
   return DEFAULT_FONTS.some(f => normalizeFontNameForCompare(f.val || f.name) === key);
 }
 
+// 글꼴 이름 한국어 표기(#460): 화면 표시만 바꾸고 저장 값(font-family)은 원래 이름 그대로. 목록에 없는 글꼴은 원래 이름
+const FONT_KOREAN_NAMES = {"Noto Sans KR": "노토 산스", "Noto Serif KR": "노토 세리프", "Nanum Gothic": "나눔고딕", "Nanum Gothic Coding": "나눔고딕 코딩", "Nanum Barun Gothic": "나눔바른고딕", "Nanum Square": "나눔스퀘어", "Nanum Myeongjo": "나눔명조", "Nanum Pen Script": "나눔손글씨 펜", "Nanum Brush Script": "나눔손글씨 붓", "Gowun Batang": "고운바탕", "Gowun Dodum": "고운돋움", "Song Myung": "송명", "Poor Story": "푸어스토리", "East Sea Dokdo": "동해독도", "Black Han Sans": "검은고딕", "Do Hyeon": "도현", "Gaegu": "개구", "Jua": "주아", "Gamja Flower": "감자꽃", "Hi Melody": "하이멜로디", "Kirang Haerang": "기랑해랑", "Yeon Sung": "연성", "Sunflower": "해바라기", "Bagel Fat One": "베이글 팻원", "Single Day": "싱글데이", "Cute Font": "큐트폰트", "Dokdo": "독도", "Black And White Picture": "흑백사진", "Gugi": "구기", "Stylish": "스타일리시", "Dongle": "동글", "Hahmlet": "함렛", "IBM Plex Sans KR": "IBM 플렉스 산스", "Gothic A1": "고딕 A1", "Orbit": "오빗", "Malgun Gothic": "맑은 고딕", "Malgun Gothic Semilight": "맑은 고딕 세미라이트", "Apple SD Gothic Neo": "애플 산돌고딕 네오", "Pretendard": "프리텐다드", "Batang": "바탕", "BatangChe": "바탕체", "Gulim": "굴림", "GulimChe": "굴림체", "Dotum": "돋움", "DotumChe": "돋움체", "Gungsuh": "궁서", "GungsuhChe": "궁서체", "IM Fell English": "아이엠 펠 잉글리시", "Arial": "에어리얼", "Arial Black": "에어리얼 블랙", "Verdana": "버다나", "Tahoma": "타호마", "Times New Roman": "타임스 뉴 로만", "Georgia": "조지아", "Courier New": "쿠리어 뉴", "Impact": "임팩트", "Hitchcock": "히치콕", "Vertigon": "버티곤", "Fredericka the Great": "프레데리카 더 그레이트", "Hantei": "한테이", "Teko": "테코", "Oswald": "오스왈드", "Playfair Display": "플레이페어 디스플레이", "Montserrat": "몬세라트", "Raleway": "랄레웨이", "Lora": "로라", "Merriweather": "메리웨더", "Dancing Script": "댄싱 스크립트", "Pacifico": "퍼시피코", "Caveat": "카비앗", "Indie Flower": "인디 플라워", "Shadows Into Light": "섀도스 인투 라이트", "Satisfy": "새티스파이", "Courgette": "쿠르제트", "Cinzel": "친첼", "MedievalSharp": "미디벌샤프", "Almendra": "알멘드라", "UnifrakturMaguntia": "우니프락투어 마군티아", "Metamorphous": "메타모르포스", "Creepster": "크립스터", "Special Elite": "스페셜 엘리트", "Eater": "이터", "Metal Mania": "메탈 매니아", "Rockwell": "록웰", "Sans Serif Collection": "산세리프 컬렉션", "Comic Sans MS": "코믹 산스", "Trebuchet MS": "트레뷰셋", "Calibri": "칼리브리", "Cambria": "캄브리아", "Consolas": "콘솔라스", "Segoe UI": "세고에 UI"};
+const FONT_KOREAN_BY_KEY = new Map(Object.entries(FONT_KOREAN_NAMES).map(([name, label]) => [fontLabelKey(name), label]));
+function fontLabelKey(name) { return normalizeFontNameForCompare(name).replace(/\s+/g, ''); }
+function fontLabel(name) { return FONT_KOREAN_BY_KEY.get(fontLabelKey(name)) || String(name || ''); }
 function uniqueFontNames(list) {
   const seen = new Set();
   const out = [];
@@ -29427,7 +29437,7 @@ function getAllFontOptions() {
   return [
     ...DEFAULT_FONTS,
     ...customFonts.filter(name => !isDefaultFontName(name)).map(name => ({ name, val: localFontCssValue(name) })),
-  ].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  ].map(font => ({ ...font, label: fontLabel(font.name) })).sort((a, b) => a.label.localeCompare(b.label, 'ko', { sensitivity: 'base' }));
 }
 
 function rememberRecentFont(fontFamily) {
@@ -29447,7 +29457,7 @@ function updateFontDropdown() {
 
   let html = '<option value="">글꼴</option>';
   allFonts.forEach(f => {
-    html += `<option value="${esc(f.val)}">${esc(f.name)}</option>`;
+    html += `<option value="${esc(f.val)}">${esc(f.label)}</option>`;
   });
 
   sel.innerHTML = html;
@@ -29481,7 +29491,7 @@ function tbRenderFontDropdownMenu() {
   const recentFonts = uniqueFontNames(state.recentFonts || []).map(name => byName.get(normalizeFontNameForCompare(name))).filter(Boolean);
   const renderOption = font => {
     const active = normalizeFontNameForCompare(font.val) === normalizeFontNameForCompare(select.value);
-    return `<button type="button" role="option" aria-selected="${active}" data-value="${esc(font.val)}" class="tb-font-option${active ? ' active' : ''}"><span class="tb-font-option-label">${esc(font.name)}</span>${active ? '<i class="fa-solid fa-check tb-font-option-check" aria-hidden="true"></i>' : '<span class="tb-font-option-check"></span>'}</button>`;
+    return `<button type="button" role="option" aria-selected="${active}" data-value="${esc(font.val)}" class="tb-font-option${active ? ' active' : ''}"><span class="tb-font-option-label" title="${esc(font.name)}">${esc(font.label)}</span>${active ? '<i class="fa-solid fa-check tb-font-option-check" aria-hidden="true"></i>' : '<span class="tb-font-option-check"></span>'}</button>`;
   };
   menu.innerHTML = '<button type="button" role="option" aria-selected="false" data-value="__MORE__" class="tb-font-option more"><span class="tb-font-option-label"><i class="fa-solid fa-font" aria-hidden="true"></i>글꼴 더보기</span><span class="tb-font-option-check"></span></button>'
     + '<div class="tb-font-menu-sep"></div>'
@@ -29808,8 +29818,8 @@ function renderFontPickerList() {
   const customFonts = state.customFonts || [];
   const manualFonts = state.manualFonts || [];
   const filtered = uniqueFontNames([...FONT_POOL, ...localFontFamilies, ...customFonts])
-    .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
-    .filter(f => f.toLowerCase().includes(search));
+    .sort((a, b) => fontLabel(a).localeCompare(fontLabel(b), 'ko', { sensitivity: 'base' }))
+    .filter(f => f.toLowerCase().includes(search) || fontLabel(f).toLowerCase().includes(search));
   
   const webFonts = getGoogleFontNames(filtered);
   if (webFonts.length > 0) {
@@ -29833,7 +29843,7 @@ function renderFontPickerList() {
     const unavailable = manual && !canUseLocalFontDirectly(f);
     return `
       <div class="font-picker-item ${active ? 'active' : ''}" onclick="toggleFontInPicker(${esc(JSON.stringify(f))})">
-        <span class="font-picker-name" style="font-family:${esc(localFontCssValue(f))}">${esc(f)}</span>
+        <span class="font-picker-name" title="${esc(f)}" style="font-family:${esc(localFontCssValue(f))}">${esc(fontLabel(f))}</span>
         <span class="font-picker-actions">
           ${unavailable ? '<span class="font-picker-unavailable">사용할 수 없음</span>' : ''}
           <span class="font-picker-check"><i class="fa-solid fa-check"></i></span>
@@ -34289,7 +34299,7 @@ function frPopulateFormatFonts() {
   if (!select) return;
   const current = select.value;
   select.replaceChildren(new Option('글꼴 유지', ''));
-  getAllFontOptions().forEach(font => select.add(new Option(font.name, font.val || fontValueFromName(font.name))));
+  getAllFontOptions().forEach(font => select.add(new Option(font.label, font.val || fontValueFromName(font.name))));
   if (Array.from(select.options).some(option => option.value === current)) select.value = current;
 }
 
@@ -44082,7 +44092,7 @@ function ds_renderFormatToolbar(toolbarEl, ds) { // 모양은 본문 서식 도�
     + SEP
     + '<div class="tb-font-wrap">'
     + '<button type="button" id="ds-font-trigger" class="tb-select tb-select-font tb-font-trigger" title="글꼴" aria-label="셀 글꼴" aria-haspopup="listbox" aria-controls="ds-font-menu" aria-expanded="false"' + NOFOCUS + ' onclick="ds_toggleFontMenu(event)"><span class="tb-font-trigger-label" id="ds-font-trigger-label">글꼴</span><i class="fa-solid fa-chevron-down tb-control-chevron" aria-hidden="true"></i></button>'
-    + '<select id="ds-font-select" hidden aria-hidden="true" tabindex="-1"><option value="">기본 글꼴</option>' + getAllFontOptions().map(function(font) { return '<option value="' + esc(font.val) + '">' + esc(font.name) + '</option>'; }).join('') + '</select>'
+    + '<select id="ds-font-select" hidden aria-hidden="true" tabindex="-1"><option value="">기본 글꼴</option>' + getAllFontOptions().map(function(font) { return '<option value="' + esc(font.val) + '">' + esc(font.label) + '</option>'; }).join('') + '</select>'
     + '<div class="tb-font-menu" id="ds-font-menu" role="listbox" aria-label="글꼴" onmousedown="if(event.target.closest(\'.tb-font-option\'))event.preventDefault()" onclick="ds_chooseFont(event.target.closest(\'.tb-font-option\')?.dataset.value)"></div>'
     + '</div>'
     + SEP
