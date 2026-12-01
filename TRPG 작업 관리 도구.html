@@ -7277,8 +7277,8 @@ body.block-pointer-dragging {
 .ds-grp-btn:hover { background: #1a73e8; color: #fff; }
 /* 시트 탭 색·보호(#405) */
 .ds-sheet-tab { position: relative; }
-.ds-sheet-color { position: absolute; left: 4px; right: 4px; bottom: 1px; height: 3px; border-radius: 2px; pointer-events: none; }
-.ds-sheet-lock { font-size: 10px; margin-right: 5px; color: #888; }
+.ds-sheet-color { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; }
+.ds-sheet-lock { font-size: 12px; margin-right: 6px; }
 #ds-editor-body.ds-locked #ds-fill-handle, #ds-editor-body.ds-locked .ds-row-add-row { display: none; }
 .ds-clean-option, .ds-rot-option, .ds-insert-option, .ds-fview-option { white-space: nowrap; }
 /* 필터 보기 띠(#417) */
@@ -7336,20 +7336,23 @@ body.block-pointer-dragging {
 .ds-statusbar-stat:hover { background: #f3f4f6; border-color: #bbb; }
 .ds-statusbar-selection { color: #a0a0a0; font-weight: 600; }
 .ds-statusbar-info { font-weight: 600; color: #909090; }
-.ds-sheet-tabs { display: flex; align-items: stretch; gap: 2px; padding: 0 10px; background: #f1f1f1; border-top: 1px solid #dcdcdc; flex-shrink: 0; min-height: 34px; overflow-x: auto; }
-.ds-sheet-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; max-width: 220px; border: 1px solid transparent; border-bottom: none; background: transparent; color: #666; font-size: 12px; font-family: inherit; cursor: pointer; white-space: nowrap; user-select: none; align-self: flex-end; height: 27px; border-radius: 6px 6px 0 0; box-sizing: border-box; }
-.ds-sheet-tab:hover { background: #e6e6e6; color: #222; }
-.ds-sheet-tab.active { background: #fafafa; color: #111; font-weight: 700; border-color: #dcdcdc; height: 31px; box-shadow: 0 -1px 2px rgba(0,0,0,0.04); }
+/* 시트 탭(#466): 구글 시트 배치 = ＋ · ☰ · 탭(▾) · ‹ › */
+.ds-sheet-tabs { display: flex; align-items: stretch; padding: 0 8px 0 18px; background: #f9fbfd; border-top: 1px solid #dcdcdc; flex-shrink: 0; height: 37px; box-sizing: border-box; }
+.ds-sheet-tabs-scroll { display: flex; flex: 1 1 auto; min-width: 0; margin-left: 10px; overflow-x: auto; scrollbar-width: none; }
+.ds-sheet-tabs-scroll::-webkit-scrollbar { display: none; }
+.ds-sheet-tab { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 0 6px 0 12px; max-width: 240px; background: transparent; color: #444746; font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer; white-space: nowrap; user-select: none; box-sizing: border-box; }
+.ds-sheet-tab:hover { background: #eef2f7; }
+.ds-sheet-tab.active { background: #dfe7f0; color: #0b57d0; font-weight: 700; }
+.ds-sheet-tab-menu { width: 22px; height: 22px; margin-left: 4px; padding: 0; border: none; border-radius: 4px; background: transparent; color: inherit; font-size: 11px; cursor: pointer; flex-shrink: 0; }
+.ds-sheet-tab-menu:hover { background: rgba(0,0,0,0.08); }
 .ds-sheet-tab.dragging { opacity: 0.45; }
 .ds-sheet-tab.renaming { cursor: text; flex: 0 0 auto; overflow: hidden; }
 .ds-sheet-tab-name { overflow: hidden; text-overflow: ellipsis; max-width: 170px; min-width: 0; }
 .ds-sheet-tab-rename { flex: 1 1 auto; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; border: none; outline: none; background: #fff; font: inherit; font-size: 12px; font-weight: 700; color: #111; padding: 2px 4px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px #9ca3af; }
-.ds-sheet-tab-close { width: 16px; height: 16px; line-height: 16px; text-align: center; border: none; background: transparent; color: #999; font-size: 13px; border-radius: 4px; cursor: pointer; padding: 0; flex-shrink: 0; }
-.ds-sheet-tab-close:hover { background: #ef4444; color: #fff; }
-.ds-sheet-tab-copy { width: 16px; height: 16px; line-height: 16px; text-align: center; border: none; background: transparent; color: #999; font-size: 11px; border-radius: 4px; cursor: pointer; padding: 0; flex-shrink: 0; }
-.ds-sheet-tab-copy:hover { background: #2563eb; color: #fff; }
-.ds-sheet-add { align-self: flex-end; height: 27px; margin-left: 4px; padding: 0 12px; border: 1px dashed #c4c4c4; border-bottom: none; background: transparent; color: #666; font-size: 13px; font-family: inherit; cursor: pointer; border-radius: 6px 6px 0 0; flex-shrink: 0; }
-.ds-sheet-add:hover { background: #e6e6e6; color: #111; border-color: #999; }
+.ds-sheet-btn { align-self: center; width: 30px; height: 28px; padding: 0; border: none; border-radius: 4px; background: transparent; color: #444746; font-size: 15px; cursor: pointer; flex-shrink: 0; }
+.ds-sheet-btn:hover:not(:disabled) { background: #e6ebf1; }
+.ds-sheet-btn:disabled { color: #c4c7c5; cursor: default; }
+.ds-sheet-tabs:not(.overflow) .ds-sheet-nav { display: none; }
 
 /* 카테고리 행 */
 .ds-cat-row td { background: #f3f4f6 !important; }
@@ -7371,7 +7374,7 @@ body.block-pointer-dragging {
 
 /* 컨텍스트 메뉴 */
 .ds-ctx-menu { position: fixed; display: none; z-index: 10500; min-width: 200px; background: #fff; border: 1px solid #d8d8d8; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); padding: 5px 0; font-family: inherit; font-size: 13px; color: #222; }
-.ds-ctx-menu.open { display: block; }
+.ds-ctx-menu.open { display: block; max-height: calc(100vh - 16px); overflow-y: auto; }
 .ds-ctx-item { padding: 7px 14px; cursor: pointer; user-select: none; white-space: nowrap; }
 .ds-ctx-item:hover { background: #f0f0f0; color: #111; }
 .ds-ctx-item.danger { color: #dc2626; }
@@ -43926,7 +43929,7 @@ function ds_renderSheetTabs(ds) {
   if (!ds || !Array.isArray(ds.sheets) || !ds.sheets.length) { bar.innerHTML = ''; return; }
   var shownId = ds_visibleSheetId(ds.sheets, ds.activeSheetId);
   if (shownId !== ds.activeSheetId) { _dsBindActiveSheet(ds, ds_sheetById(shownId) || ds.sheets[0]); setTimeout(renderDataSheetEditor, 0); }
-  var hiddenCount = ds.sheets.filter(function(s) { return s.hidden; }).length;
+  var oldScroll = bar.querySelector('.ds-sheet-tabs-scroll'), scrollLeft = oldScroll ? oldScroll.scrollLeft : 0;
   var html = ds.sheets.map(function(s) {
     if (s.hidden) return '';
     var active = s.id === ds.activeSheetId;
@@ -43943,18 +43946,49 @@ function ds_renderSheetTabs(ds) {
       + 'onmousedown="ds_sheetTabMouseDown(event,' + sid + ')" '
       + 'onclick="ds_handleSheetTabClick(event,' + sid + ')" ondblclick="ds_startRenameSheet(' + sid + ')" '
       + 'oncontextmenu="ds_openSheetTabMenu(event,' + sid + ')" '
-      + 'title="' + esc(s.name || '') + ' (더블클릭: 이름 변경 · 우클릭: 메뉴)">'
+      + 'title="' + esc(s.name || '') + ' (더블클릭: 이름 변경 · 우클릭·▾: 메뉴)">'
       + (s.locked ? '<i class="fa-solid fa-lock ds-sheet-lock" aria-label="보호됨"></i>' : '')
       + '<span class="ds-sheet-tab-name">' + esc(s.name || '시트') + '</span>'
+      + '<button type="button" class="ds-sheet-tab-menu" aria-label="' + esc(s.name || '시트') + ' 메뉴" onclick="ds_openSheetTabMenu(event,' + sid + ')" ondblclick="event.stopPropagation()"><i class="fa-solid fa-caret-down"></i></button>'
       + (s.color ? '<span class="ds-sheet-color" style="background:' + esc(s.color) + ';"></span>' : '')
       + '</div>';
   }).join('');
-  html += '<button class="ds-sheet-add" title="시트 추가" onclick="ds_addSheet()">＋ 시트</button>';
-  if (hiddenCount) html += '<button class="ds-sheet-add ds-sheet-hidden-btn" title="숨긴 시트 다시 보이기" onclick="ds_openHiddenSheets(event)">숨긴 시트 ' + hiddenCount + ' ▸</button>';
-  bar.innerHTML = html;
+  bar.innerHTML = '<button type="button" class="ds-sheet-btn" title="시트 추가" aria-label="시트 추가" onclick="ds_addSheet()"><i class="fa-solid fa-plus"></i></button>'
+    + '<button type="button" class="ds-sheet-btn" title="모든 시트(숨긴 시트 포함)" aria-label="모든 시트" onclick="ds_openSheetList(event)"><i class="fa-solid fa-bars"></i></button>'
+    + '<div class="ds-sheet-tabs-scroll" onscroll="ds_updateSheetNav()" onwheel="if (!event.deltaX) this.scrollLeft += event.deltaY">' + html + '</div>'
+    + '<button type="button" class="ds-sheet-btn ds-sheet-nav" aria-label="앞쪽 탭" onclick="ds_scrollSheetTabs(-1)"><i class="fa-solid fa-chevron-left"></i></button>'
+    + '<button type="button" class="ds-sheet-btn ds-sheet-nav" aria-label="뒤쪽 탭" onclick="ds_scrollSheetTabs(1)"><i class="fa-solid fa-chevron-right"></i></button>';
+  bar.querySelector('.ds-sheet-tabs-scroll').scrollLeft = scrollLeft;
+  if (!bar._dsNavObserver) { bar._dsNavObserver = new ResizeObserver(ds_updateSheetNav); bar._dsNavObserver.observe(bar); }
+  ds_updateSheetNav();
   var renameInput = bar.querySelector('.ds-sheet-tab-rename');
   if (renameInput) { renameInput.focus(); renameInput.select(); }
   else { var activeEl = bar.querySelector('.ds-sheet-tab.active'); if (activeEl) { try { activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} } }
+}
+function ds_updateSheetNav() { // 탭이 넘칠 때만 ‹ › 를 보이고, 끝에 닿은 쪽은 끈다
+  var bar = document.getElementById('ds-sheet-tabs'), box = bar && bar.querySelector('.ds-sheet-tabs-scroll');
+  if (!box) return;
+  var nav = bar.querySelectorAll('.ds-sheet-nav'), navWidth = nav[0].offsetWidth * 2;
+  bar.classList.toggle('overflow', box.scrollWidth > box.clientWidth + navWidth + 1);
+  nav[0].disabled = box.scrollLeft <= 0;
+  nav[1].disabled = box.scrollLeft >= box.scrollWidth - box.clientWidth - 1;
+}
+function ds_scrollSheetTabs(dir) {
+  var box = document.querySelector('#ds-sheet-tabs .ds-sheet-tabs-scroll');
+  if (box) box.scrollBy({ left: dir * box.clientWidth * 0.6, behavior: 'smooth' });
+}
+function ds_showMenuAbove(rect, items) { // 시트 탭은 화면 맨 아래라 메뉴를 위로 펼친다
+  _dsShowContextMenu(rect.left, rect.top, items);
+  var menuEl = document.getElementById('ds-ctx-menu');
+  if (menuEl) menuEl.style.top = Math.max(8, rect.top - menuEl.offsetHeight - 4) + 'px';
+}
+function ds_openSheetList(e) {
+  var ds = findDataSheet(_dsEditId);
+  e.stopPropagation();
+  if (!ds || !Array.isArray(ds.sheets) || _dsRenameSheetId !== null) return;
+  ds_showMenuAbove(e.currentTarget.getBoundingClientRect(), ds.sheets.map(function(s) {
+    return { label: (s.id === ds.activeSheetId ? '✓ ' : '') + (s.locked ? '🔒 ' : '') + (s.name || '시트') + (s.hidden ? ' (숨김 · 다시 보이기)' : ''), action: function() { if (s.hidden) ds_setSheetHidden(s.id, false); else ds_switchSheet(s.id); } };
+  }));
 }
 var _dsSuppressSheetTabClick = false;
 function ds_handleSheetTabClick(e, sheetId) {
@@ -44077,7 +44111,7 @@ function ds_openSheetTabMenu(e, sheetId) {
     { sep: true },
     { label: '시트 삭제', danger: true, disabled: !canDelete, action: function() { ds_deleteSheet(sheetId); } },
   ];
-  _dsShowContextMenu(e.clientX, e.clientY, items);
+  ds_showMenuAbove(e.currentTarget.closest('.ds-sheet-tab').getBoundingClientRect(), items);
 }
 function ds_startRenameSheet(sheetId) {
   var tabs = document.querySelectorAll('#ds-sheet-tabs .ds-sheet-tab');
@@ -46907,7 +46941,7 @@ function _dsClearDrag() {
 function ds_sheetTabMouseDown(e, sheetId) {
   if (_dsRenameSheetId !== null) return;
   if (!e || e.button !== 0) return;
-  if (e.target && e.target.closest && e.target.closest('.ds-sheet-tab-close, .ds-sheet-tab-copy, .ds-sheet-tab-rename')) return;
+  if (e.target && e.target.closest && e.target.closest('.ds-sheet-tab-menu, .ds-sheet-tab-rename')) return;
   var ds = findDataSheet(_dsEditId);
   if (!ds || !Array.isArray(ds.sheets) || ds.sheets.length < 2) return;
   var fromIdx = ds.sheets.findIndex(function(s) { return s.id === sheetId; });
@@ -48217,12 +48251,6 @@ function ds_setSheetLocked(sheetId, locked) {
   sh.locked = locked;
   if (_dsLockSnaps) { if (locked) _dsLockSnaps.set(sh, ds_lockSnapshot(sh)); else _dsLockSnaps.delete(sh); }
   _dsForceNextHistoryCommit = true; persist(); renderDataSheetEditor();
-}
-function ds_openHiddenSheets(e) {
-  var ds = findDataSheet(_dsEditId), r = e.currentTarget.getBoundingClientRect();
-  var list = ((ds && ds.sheets) || []).filter(function(s) { return s.hidden; });
-  e.stopPropagation();
-  _dsShowContextMenu(r.left, Math.max(8, r.top - list.length * 30 - 14), list.map(function(s) { return { label: s.name + ' 다시 보이기', action: function() { ds_setSheetHidden(s.id, false); } }; }));
 }
 // ── 데이터 정리(#406): 중복 항목 삭제·공백 제거·텍스트를 열로 분할. 선택 범위(한 칸이면 시트 전체) ──
 // 순수 함수: 기준 값 목록(행마다 배열) → 지울 위치. 앞뒤 공백·대소문자는 무시하고 먼저 나온 행을 남긴다
@@ -50566,7 +50594,8 @@ document.addEventListener('keydown', function(e) {
     _dsHideFormatMenus();
   }
 });
-document.addEventListener('scroll', function() {
+document.addEventListener('scroll', function(e) {
+  if (e.target.id === 'ds-ctx-menu') return; // 긴 메뉴 안에서 굴리는 중
   _dsHideContextMenu();
   _dsHideFormatMenus();
 }, true);
