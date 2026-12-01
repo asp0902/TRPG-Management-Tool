@@ -45884,6 +45884,42 @@ function ds_moveCellFrom(rowIdx, colId, rowDelta, colDelta) {
   return ds_focusCell(targetRowIdx, targetColId, { edit: false });
 }
 
+// Shift+방향키(#468): 시작 칸은 두고 끝 칸만 한 칸 옮긴다. 병합 안이라 범위가 그대로면 바뀔 때까지 더 옮긴다
+function ds_extendCellRange(rowIdx, colId, rowDelta, colDelta) {
+  var ds = findDataSheet(_dsEditId);
+  if (!ds) return false;
+  if (_dsActiveCellRowIdx === null && !ds_focusCell(rowIdx, colId, { edit: false })) return false;
+  var range = Object.assign({}, _dsSelectedCellRange || { startRowIdx: _dsActiveCellRowIdx, startColId: _dsActiveCellColId, endRowIdx: _dsActiveCellRowIdx, endColId: _dsActiveCellColId });
+  var shape = function() { var i = ds_getSelectedCellRangeInfo(ds, range); return i ? [i.rowFrom, i.rowTo, i.colFrom, i.colTo].join() : ''; };
+  var before = shape();
+  do {
+    if (rowDelta) {
+      var nextRow = ds_findNextDataRowIdx(ds, range.endRowIdx, rowDelta);
+      if (nextRow === null) return false;
+      range.endRowIdx = nextRow;
+    } else {
+      var j = ds_getColumnIndex(ds, range.endColId) + colDelta;
+      while (ds.columns[j] && ds.columns[j].hidden) j += colDelta;
+      if (!ds.columns[j]) return false;
+      range.endColId = ds.columns[j].id;
+    }
+  } while (shape() === before);
+  ds_setSelectedCellRange(range.startRowIdx, range.startColId, range.endRowIdx, range.endColId);
+  ds_revealCell(range.endRowIdx, range.endColId);
+  return true;
+}
+function ds_revealCell(rowIdx, colId) { // 칸을 화면 안으로. 머리글·고정 칸 아래에 가리지 않게 한 번 더 민다
+  var ds = findDataSheet(_dsEditId), m = ds_mergeAt(ds, rowIdx, ds_getColumnIndex(ds, colId));
+  var ta = m ? ds_getCellTextarea(m.i, ds.columns[m.j].id) : ds_getCellTextarea(rowIdx, colId), td = ta && ta.closest('td'), body = document.getElementById('ds-editor-body');
+  if (!td || !body) return;
+  td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  var r = td.getBoundingClientRect(), corner = body.querySelector('thead th.ds-select-all-corner').getBoundingClientRect();
+  var fr = body.querySelector('tbody td.ds-frozen-row-last'), fc = body.querySelector('thead th.ds-frozen-col-last');
+  var top = fr ? fr.getBoundingClientRect().bottom : corner.bottom, left = fc ? fc.getBoundingClientRect().right : corner.right;
+  if (!td.classList.contains('ds-frozen-row') && r.top < top) body.scrollTop -= top - r.top;
+  if (!td.classList.contains('ds-frozen-col') && r.left < left) body.scrollLeft -= left - r.left;
+}
+
 function ds_isPrintableTextKey(e) {
   return !!(e && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey);
 }
@@ -46046,6 +46082,8 @@ function ds_handleCellKeydown(e, rowIdx, colId) {
     handled = ds_enterCellEditMode(rowIdx, colId);
   } else if (e.key === 'Tab') {
     handled = ds_moveCellFrom(rowIdx, colId, 0, e.shiftKey ? -1 : 1);
+  } else if (e.shiftKey && !e.altKey && ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) {
+    handled = ds_extendCellRange(rowIdx, colId, e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0);
   } else if (e.key === 'ArrowDown') {
     handled = ds_moveCellFrom(rowIdx, colId, 1, 0);
   } else if (e.key === 'ArrowUp') {
