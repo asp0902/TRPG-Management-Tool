@@ -7487,9 +7487,6 @@ body.ds-row-resizing, body.ds-row-resizing * { cursor: row-resize !important; us
 .ds-table tbody tr.ds-row-fixed-h .ds-cell-input,
 .ds-table tbody tr.ds-row-fixed-h .ds-cat-name-input,
 .ds-table tbody tr.ds-row-fixed-h .ds-memo-input { height: 100% !important; overflow: auto; }
-.ds-col-add-th { width: 38px; background: #fafafa; padding: 0; }
-.ds-col-add-btn { width: 100%; height: 100%; min-height: 32px; border: none; background: none; cursor: pointer; color: #888; font-size: 16px; font-family: inherit; }
-.ds-col-add-btn:hover { background: #efefef; color: #111; }
 .ds-row-num { width: auto; min-width: 40px; background: #fafafa; color: #999; font-size: 11px; text-align: center; padding: 4px 0; user-select: none; position: relative; cursor: grab; }
 .ds-row-num.has-row-name { padding: 0 3px; }
 .ds-row-name-input { width: 100%; min-width: 0; height: 30px; border: none; background: transparent; outline: none; font: inherit; font-size: 12px; font-weight: 700; color: #333; padding: 2px 2px; box-sizing: border-box; text-align: center; }
@@ -42790,6 +42787,7 @@ function normalizeDataSheetSheet(sheet) {
     groups: ds_normGroups(sheet.groups, rows, columns),
   };
 }
+var DS_NEW_COL_WIDTH = 80; // 추가하는 열의 기본 너비(#467). 저장된 열·새 시트의 너비는 그대로
 function normalizeDataSheetColumn(col) {
   col = col || {};
   var width = parseInt(col.width);
@@ -44328,7 +44326,7 @@ function ds_getDataColumnWidth(col) {
 function ds_getTablePixelWidth(ds) {
   ds = ds || findDataSheet(_dsEditId);
   var cols = ds && Array.isArray(ds.columns) ? ds.columns : [];
-  return ds_getRowHeaderWidth(ds) + 38 + cols.reduce(function(sum, c) {
+  return ds_getRowHeaderWidth(ds) + cols.reduce(function(sum, c) {
     return sum + (c.hidden ? 0 : ds_getDataColumnWidth(c));
   }, 0);
 }
@@ -45031,7 +45029,7 @@ function ds_collectPasteRowIdxs(ds, anchorRowIdx, rowCount) {
 function ds_collectPasteColIds(ds, anchorColIdx, colCount) {
   var startIdx = Math.max(0, parseInt(anchorColIdx) || 0);
   while (ds.columns.length < startIdx + colCount) {
-    ds.columns.push({ id: mkId(), name: '', width: 160 });
+    ds.columns.push({ id: mkId(), name: '', width: DS_NEW_COL_WIDTH });
   }
   return ds.columns.slice(startIdx, startIdx + colCount).map(function(c) { return c.id; });
 }
@@ -46422,11 +46420,10 @@ function _dsRenderFlatTable(ds) {
   var headerEditMode = ds_getHeaderEditMode(ds);
   var rowHeaderWidth = ds_getRowHeaderWidth(ds);
   var tableWidth = ds_getTablePixelWidth(ds);
-  // colgroup (행번호 + 데이터열 + 열추가)
+  // colgroup (행번호 + 데이터열)
   var colgroup = '<colgroup>'
     + '<col style="width:' + rowHeaderWidth + 'px;">'
     + cols.map(function(c) { return '<col style="width:' + c.width + 'px;' + (c.hidden ? 'visibility:collapse;' : '') + '">'; }).join('')
-    + '<col style="width:38px;">'
     + '</colgroup>';
   // header
   var rowStyleAttrs = function(row) { // 메모·카테고리 행 전체 서식(#414): textarea/input 의 class·style, td 배경
@@ -46454,8 +46451,7 @@ function _dsRenderFlatTable(ds) {
         + '</div>'
         + '<div class="ds-col-resize" onmousedown="ds_startColResize(event,\'' + esc(c.id) + '\')" ondblclick="event.preventDefault();event.stopPropagation();ds_autoFitColumn(\'' + esc(c.id) + '\')" title="열 너비 조절 (더블클릭: 내용에 맞춤)"></div>'
         + '</th>';
-    }).join('')
-    + '<th class="ds-col-add-th"><button class="ds-col-add-btn" onclick="ds_addColumn()" title="열 추가">＋</button></th>';
+    }).join('');
   // body
   var rowNumbers = ds_rowNumbers(rows);
   var bodyRowsHtml = rows.map(function(row, rowIdx) {
@@ -46469,7 +46465,7 @@ function _dsRenderFlatTable(ds) {
         + '<td class="ds-row-num" onmousedown="ds_rowDragMouseDown(event,' + rowIdx + ')">'
         + _rowResizeHandle + unhideRow(rowIdx)
         + '</td>'
-        + '<td colspan="' + (cols.length + 1) + '" class="ds-cat-name-cell"' + rowStyleAttrs(row).td + '>'
+        + '<td colspan="' + cols.length + '" class="ds-cat-name-cell"' + rowStyleAttrs(row).td + '>'
         + '<textarea class="ds-cat-name-input' + rowStyleAttrs(row).cls + '"' + rowStyleAttrs(row).style + ' rows="1" placeholder="카테고리 이름" title="Shift+Enter: 줄바꿈" onfocus="ds_setActiveRow(' + rowIdx + ')" onkeydown="ds_handleMemoRowKeydown(event,' + rowIdx + ',this)" oninput="ds_renameCategoryRow(' + rowIdx + ', this.value, this)">' + esc(row.categoryName || '') + '</textarea>'
         + '</td>'
         + '</tr>';
@@ -46480,7 +46476,7 @@ function _dsRenderFlatTable(ds) {
         + '<td class="ds-row-num" onmousedown="ds_rowDragMouseDown(event,' + rowIdx + ')">'
         + _rowResizeHandle + unhideRow(rowIdx)
         + '</td>'
-        + '<td colspan="' + (cols.length + 1) + '" class="ds-memo-cell' + (ds_getCellRich(row, DS_ROW_COL, row.memoText || '') ? ' ds-has-rich' : '') + '"' + rowStyleAttrs(row).td + '>'
+        + '<td colspan="' + cols.length + '" class="ds-memo-cell' + (ds_getCellRich(row, DS_ROW_COL, row.memoText || '') ? ' ds-has-rich' : '') + '"' + rowStyleAttrs(row).td + '>'
         + '<textarea class="ds-memo-input' + rowStyleAttrs(row).cls + '"' + rowStyleAttrs(row).style + ' rows="1" data-row-idx="' + rowIdx + '" data-col-id="' + DS_ROW_COL + '" placeholder="메모를 입력하세요" onfocus="ds_memoFocus(' + rowIdx + ',this)" onkeydown="ds_handleMemoRowKeydown(event,' + rowIdx + ',this)" oninput="ds_updateMemoRow(' + rowIdx + ', this)">' + esc(row.memoText || '') + '</textarea>'
         + (ds_getCellRich(row, DS_ROW_COL, row.memoText || '') ? '<div class="ds-cell-rich' + rowStyleAttrs(row).cls + '"' + rowStyleAttrs(row).style + ' data-row-idx="' + rowIdx + '" data-col-id="' + DS_ROW_COL + '">' + ds_getCellRich(row, DS_ROW_COL, row.memoText || '') + '</div>' : '')
         + '</td>'
@@ -46538,10 +46534,9 @@ function _dsRenderFlatTable(ds) {
       + _rowResizeHandle + unhideRow(rowIdx)
       + '</td>'
       + cells
-      + '<td></td>'
       + '</tr>';
   }).join('');
-  var emptyMsg = rows.length === 0 ? '<tr><td colspan="' + (cols.length + 2) + '" style="text-align:center;padding:30px 10px;color:#bbb;font-size:12px;">행이 없습니다. 아래 ＋ 행 추가로 시작하세요.</td></tr>' : '';
+  var emptyMsg = rows.length === 0 ? '<tr><td colspan="' + (cols.length + 1) + '" style="text-align:center;padding:30px 10px;color:#bbb;font-size:12px;">행이 없습니다. 아래 ＋ 행 추가로 시작하세요.</td></tr>' : '';
   return '<div class="ds-table-wrap">'
     + '<table class="ds-table" style="width:' + tableWidth + 'px;">'
     + colgroup
@@ -46557,17 +46552,6 @@ function _dsRenderFlatTable(ds) {
 }
 
 // ── 열 핸들러 ──────────────────────────────────────────
-function ds_addColumn() {
-  var ds = findDataSheet(_dsEditId);
-  if (!ds) return;
-  ds.columns.push({ id: mkId(), name: '', width: 160 });
-  persist();
-  var _dsBody = document.getElementById('ds-editor-body');
-  var _dsScrollTop = _dsBody ? _dsBody.scrollTop : 0;
-  var _dsScrollLeft = _dsBody ? _dsBody.scrollLeft : 0;
-  renderDataSheetEditor();
-  if (_dsBody) { _dsBody.scrollTop = _dsScrollTop; _dsBody.scrollLeft = _dsScrollLeft; }
-}
 function ds_insertColumnAt(colId, after) {
   var ds = findDataSheet(_dsEditId);
   if (!ds) return;
@@ -46575,7 +46559,7 @@ function ds_insertColumnAt(colId, after) {
   if (idx < 0) idx = ds.columns.length - 1;
   var insertAt = after ? idx + 1 : idx;
   var colIdsBefore = ds.columns.map(function(c) { return c.id; }), newColId = mkId(), refSnap = ds_refSnapshot(ds);
-  ds.columns.splice(insertAt, 0, { id: newColId, name: '', width: 160 });
+  ds.columns.splice(insertAt, 0, { id: newColId, name: '', width: DS_NEW_COL_WIDTH });
   var fSheet = _dsActiveSheet(ds);
   if (fSheet) fSheet.merges = ds_mergeAfterInsert(fSheet.merges, colIdsBefore, insertAt, newColId, 'c');
   ds_refFollow(ds, refSnap); // 수식 참조 보정(#421)
@@ -48366,7 +48350,7 @@ function ds_applyCleanDialog() {
   if (width < 2) { toast('나눌 내용이 없습니다.'); return; }
   var overwrite = sc.rows.some(function(i, k) { return parts[k] && parts[k].some(function(_, d) { return d > 0 && j + d < ds.columns.length && ds_cellText(ds, i, j + d); }); });
   if (overwrite && !confirm('오른쪽 열의 내용을 덮어씁니다. 계속할까요?')) return;
-  while (ds.columns.length < j + width) ds.columns.push({ id: mkId(), name: '', width: 160, hidden: false });
+  while (ds.columns.length < j + width) ds.columns.push({ id: mkId(), name: '', width: DS_NEW_COL_WIDTH, hidden: false });
   sc.rows.forEach(function(i, k) {
     if (!parts[k] || parts[k].length < 2) return;
     var row = ds.rows[i];
