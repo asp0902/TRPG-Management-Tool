@@ -7343,7 +7343,7 @@ body.block-pointer-dragging {
 .ds-cat-row:hover td { background: #e5e7eb !important; }
 .ds-cat-row .ds-row-num { background: #e5e7eb !important; color: #525252; font-weight: 700; }
 .ds-cat-name-cell { padding: 0 !important; }
-.ds-cat-name-input { width: 100%; border: none; background: transparent; outline: none; padding: 8px 12px; font: inherit; font-size: 14px; font-weight: 700; color: #374151; letter-spacing: 0.02em; font-family: inherit; box-sizing: border-box; }
+.ds-cat-name-input { width: 100%; border: none; background: transparent; outline: none; padding: 8px 12px; font: inherit; font-size: 14px; font-weight: 700; color: #374151; letter-spacing: 0.02em; font-family: inherit; box-sizing: border-box; line-height: 1.5; resize: none; overflow: hidden; display: block; }
 .ds-cat-name-input:focus { background: #fff; box-shadow: inset 0 0 0 2px #9ca3af; }
 .ds-cat-name-input::placeholder { color: #9ca3af; font-weight: 600; }
 
@@ -7467,6 +7467,7 @@ body.ds-row-header-resizing, body.ds-row-header-resizing * { cursor: col-resize 
 body.ds-row-resizing, body.ds-row-resizing * { cursor: row-resize !important; user-select: none !important; }
 .ds-table tbody tr.ds-row-fixed-h > td { height: 0; overflow: hidden; }
 .ds-table tbody tr.ds-row-fixed-h .ds-cell-input,
+.ds-table tbody tr.ds-row-fixed-h .ds-cat-name-input,
 .ds-table tbody tr.ds-row-fixed-h .ds-memo-input { height: 100% !important; overflow: auto; }
 .ds-col-add-th { width: 38px; background: #fafafa; padding: 0; }
 .ds-col-add-btn { width: 100%; height: 100%; min-height: 32px; border: none; background: none; cursor: pointer; color: #888; font-size: 16px; font-family: inherit; }
@@ -42186,7 +42187,7 @@ document.addEventListener('input', () => { lastTypingAt = Date.now(); }, true);
 // compositionend 가 이미 지났거나(Safari 는 compositionend 직후 Enter keydown) 오지 않으면 다음 틱/0.4초 안전장치로 처리. 한 번 처리되면 같은 키를 다시 처리하지 않는다.
 let imeDeferredEditorKey = null;
 // Enter 가 앱 동작(블록 분할·편집 종료·무시 등)이고 기본 줄바꿈을 원치 않는 다른 편집기들(#381): 조합 중 Enter 는 기본 동작을 막고, 조합 확정 뒤 그 편집기 자신의 keydown 처리를 한 번 다시 실행한다
-const IME_REPLAY_SELECTORS = 'textarea.ds-memo-input, textarea.record-timeline-text, .block-text-ce[contenteditable="true"], .block-ce[contenteditable="true"][onkeydown*="speechCeKeydown"], [contenteditable="true"][onkeydown*="handleIbTextCeEnter"]';
+const IME_REPLAY_SELECTORS = 'textarea.ds-memo-input, textarea.ds-cat-name-input, textarea.record-timeline-text, .block-text-ce[contenteditable="true"], .block-ce[contenteditable="true"][onkeydown*="speechCeKeydown"], [contenteditable="true"][onkeydown*="handleIbTextCeEnter"]';
 let imeDeferredReplay = null;
 function imeDeferReplayKey(e) {
   const el = e.target && e.target.closest ? e.target.closest(IME_REPLAY_SELECTORS) : null;
@@ -45791,7 +45792,10 @@ function ds_handleMemoRowKeydown(e, rowIdx, textareaEl) {
   if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { // Shift+Enter 줄바꿈(#266)
     e.preventDefault();
     e.stopPropagation();
-    if (ds_insertTextAtTextareaCursor(textareaEl, '\n')) ds_updateMemoRow(rowIdx, textareaEl);
+    if (ds_insertTextAtTextareaCursor(textareaEl, '\n')) {
+      if (textareaEl.classList.contains('ds-cat-name-input')) ds_renameCategoryRow(rowIdx, textareaEl.value, textareaEl);
+      else ds_updateMemoRow(rowIdx, textareaEl);
+    }
     return;
   }
   if (!e.ctrlKey && !e.metaKey) {
@@ -46021,7 +46025,7 @@ function ds_applyCellTextAlign(align) {
 
 function ds_rowStyleEl(rowIdx) { // 메모 행 textarea / 카테고리 행 이름 input
   var tr = document.querySelector('#ds-editor-body tr[data-row-idx="' + rowIdx + '"]');
-  return tr ? tr.querySelector('textarea.ds-memo-input, input.ds-cat-name-input') : null;
+  return tr ? tr.querySelector('textarea.ds-memo-input, textarea.ds-cat-name-input') : null;
 }
 function ds_applyRowStyleDom(rowIdx, st) { // 메모·카테고리 행 전체 서식(#414)
   var el = ds_rowStyleEl(rowIdx), ds = findDataSheet(_dsEditId), row = ds && ds.rows[rowIdx];
@@ -46263,7 +46267,7 @@ function _dsRenderFlatTable(ds) {
         + _rowResizeHandle + unhideRow(rowIdx)
         + '</td>'
         + '<td colspan="' + (cols.length + 1) + '" class="ds-cat-name-cell"' + rowStyleAttrs(row).td + '>'
-        + '<input class="ds-cat-name-input' + rowStyleAttrs(row).cls + '"' + rowStyleAttrs(row).style + ' value="' + esc(row.categoryName || '') + '" placeholder="카테고리 이름" onfocus="ds_setActiveRow(' + rowIdx + ')" oninput="ds_renameCategoryRow(' + rowIdx + ', this.value)">'
+        + '<textarea class="ds-cat-name-input' + rowStyleAttrs(row).cls + '"' + rowStyleAttrs(row).style + ' rows="1" placeholder="카테고리 이름" title="Shift+Enter: 줄바꿈" onfocus="ds_setActiveRow(' + rowIdx + ')" onkeydown="ds_handleMemoRowKeydown(event,' + rowIdx + ',this)" oninput="ds_renameCategoryRow(' + rowIdx + ', this.value, this)">' + esc(row.categoryName || '') + '</textarea>'
         + '</td>'
         + '</tr>';
     }
@@ -46515,7 +46519,7 @@ function ds_setRowHeights(ds, rowIdxs, h) {
     if (tr) {
       tr.classList.add('ds-row-fixed-h');
       tr.style.height = h + 'px';
-      tr.querySelectorAll('.ds-cell-input, .ds-memo-input').forEach(function(ta) { ta.style.height = '100%'; });
+      tr.querySelectorAll('.ds-cell-input, .ds-memo-input, .ds-cat-name-input').forEach(function(ta) { ta.style.height = '100%'; });
     }
   });
 }
@@ -50156,7 +50160,7 @@ function ds_autosizeVisibleCells() {
   if (!body) return;
   var dsAll = findDataSheet(_dsEditId);
   if (dsAll && dsAll.rows) dsAll.rows.forEach(function(r, i) { if (ds_isDataRow(r)) ds_overflowRefreshRow(i); }); // 열 너비가 바뀐 뒤에도 폭 맞춤
-  body.querySelectorAll('tbody tr:not(.ds-row-fixed-h) textarea.ds-cell-input, tbody tr:not(.ds-row-fixed-h) textarea.ds-memo-input').forEach(function(ta) {
+  body.querySelectorAll('tbody tr:not(.ds-row-fixed-h) textarea.ds-cell-input, tbody tr:not(.ds-row-fixed-h) textarea.ds-memo-input, tbody tr:not(.ds-row-fixed-h) textarea.ds-cat-name-input').forEach(function(ta) {
     ds_autosizeCell(ta);
   });
   ds_applyFreeze();
@@ -50182,10 +50186,11 @@ function ds_autosizeCell(textareaEl) {
 }
 
 // 카테고리 행: 이름 편집 / 데이터 행으로 되돌리기 / 카테고리화
-function ds_renameCategoryRow(rowIdx, value) {
+function ds_renameCategoryRow(rowIdx, value, textareaEl) {
   var ds = findDataSheet(_dsEditId);
   if (!ds || !ds.rows[rowIdx]) return;
   ds.rows[rowIdx].categoryName = value;
+  if (textareaEl) ds_autosizeCell(textareaEl);
   persist();
 }
 function ds_toggleRowCategory(rowIdx, sourceColId) {
