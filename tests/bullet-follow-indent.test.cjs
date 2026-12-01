@@ -1,0 +1,11 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8');
+// 글머리 붙은 제목 아래 블록 정렬·Tab 폭·목차 단계
+assert.match(html, /function syncBulletFollowIndent\(\)[\s\S]*?block-divider[\s\S]*?classList\.toggle\('bullet-follow', offset > 0\)/);
+assert.match(html, /\.block\.bullet-follow \{ margin-left: var\(--bullet-follow\) !important; width: calc\(100% - var\(--bullet-follow\)\) !important; \}/);
+assert.ok(html.includes("const TB_INDENT_UNIT = '" + String.fromCharCode(92) + "u2002';"));
+assert.equal(html.split('const indentUnit = TB_INDENT_UNIT;').length, 3);
+assert.match(html, /\(level - top\) \* 10/);
+console.log('bullet follow indent checks: OK');

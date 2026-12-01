@@ -4232,6 +4232,14 @@ ul[data-tb-bullet="custom"] > li::marker { letter-spacing: 0.054em; }
 [contenteditable] li + li {
   margin-top: 4px;
 }
+/* 글머리 붙은 제목: 기호가 들어갈 자리를 제목 크기에 맞춘다 */
+ul:has(> li > p.tb-title:first-child) { padding-left: 45px; }
+ul:has(> li > h1:first-child) { padding-left: 39px; }
+ul:has(> li > h2:first-child) { padding-left: 31.5px; }
+ul:has(> li > h3:first-child) { padding-left: 25.5px; }
+ul:has(> li > h4:first-child) { padding-left: 24px; }
+/* 글머리 붙은 제목 블록 아래 블록은 제목 글자 시작점에서 시작한다(#444, syncBulletFollowIndent) */
+.block.bullet-follow { margin-left: var(--bullet-follow) !important; width: calc(100% - var(--bullet-follow)) !important; }
 li:has(> p.tb-title:first-child)::marker { font-size: 30px; }
 li:has(> h1:first-child)::marker { font-size: 26px; }
 li:has(> h2:first-child)::marker { font-size: 21px; }
@@ -4249,8 +4257,10 @@ li:has(> h4:first-child)::marker { font-size: 16px; }
 .rb-toc-heading:hover { background: rgba(127,127,127,0.18); }
 .toc-item.toc-heading-0, .rb-toc-heading.toc-heading-0 { font-size: 12.5px; font-weight: 700; }
 .toc-item.toc-heading-1, .rb-toc-heading.toc-heading-1 { font-size: 12px; font-weight: 600; }
-.toc-item.toc-heading-2, .rb-toc-heading.toc-heading-2 { font-size: 11.5px; font-weight: 400; }
-.toc-item.toc-heading-3, .rb-toc-heading.toc-heading-3 { font-size: 11px; font-weight: 400; }
+.toc-item.toc-heading-2, .rb-toc-heading.toc-heading-2 { font-size: 11.5px; font-weight: 500; }
+.toc-item.toc-heading-3, .rb-toc-heading.toc-heading-3 { font-size: 11px; font-weight: 400; opacity: 0.75; }
+.rb-chapter-item.sub.anchor-level-2 { font-size: 12.5px; font-weight: 600; }
+.rb-chapter-item.sub.anchor-level-3 { font-size: 12px; font-weight: 400; }
 /* 번호 목록 스타일(#424): 가장 바깥 ol 의 data-tb-num. 편집기 밖(보기·내보내기)에서도 같은 모양이 되도록 [contenteditable] 로 한정하지 않는다.
    단계는 앱의 들여쓰기(li[data-list-indent]) 와 중첩 ol 둘 다 같은 규칙으로 센다 */
 ol[data-tb-num] { counter-reset: tbl0 tbl1 tbl2; }
@@ -15857,8 +15867,8 @@ function normalizeToggleContentChildren(toggle, opts = {}) {
 }
 
 function removeOrphanIndentWhitespace(html) {
-  if (typeof html !== 'string' || !html.includes('\u3000')) return html;
-  return html.replace(/(<\/(?:div|p|li|h[1-4]|blockquote)>)\u3000+(?=\r?\n)/gi, '$1');
+  if (typeof html !== 'string' || !/[\u2002\u3000]/.test(html)) return html;
+  return html.replace(/(<\/(?:div|p|li|h[1-4]|blockquote)>)[\u2002\u3000]+(?=\r?\n)/gi, '$1');
 }
 
 // opts.promoteLegacyContent: 렌더/로드 경계에서만 true.
@@ -16683,6 +16693,43 @@ function rbJumpToHeading(index) {
   else { currentRulebookTocId = h.chapterId; }
   setTimeout(() => tocRevealHeading('rb-blocks-container', h), 120);
 }
+// 글머리 붙은 제목 블록 다음 블록들을 제목 글자 시작점에 맞춘다(#444). 다음 제목·구분선 전까지, 화면 표시만 바꾸고 데이터는 그대로.
+let _bulletFollowTimer = null;
+function syncBulletFollowIndent() {
+  _bulletFollowTimer = null;
+  const updates = [];
+  document.querySelectorAll('#blocks-container, #rb-blocks-container').forEach(container => {
+    if (!container.getClientRects().length) return; // 숨은 화면은 보일 때 다시 잰다
+    let offset = 0;
+    container.querySelectorAll(':scope > .block').forEach(block => {
+      const ce = block.querySelector(':scope > .block-text-ce');
+      const heading = ce?.querySelector('h1,h2,h3,h4,.tb-title');
+      if (heading || block.matches('.block-divider, .block-chapter, .block-intro, .block-ending')) {
+        offset = 0;
+        updates.push([block, 0]);
+        const text = heading && document.createTreeWalker(ce, NodeFilter.SHOW_TEXT, node => node.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP).nextNode();
+        const item = text?.parentElement.closest('li');
+        if (!item || !ce.contains(item) || !text.parentElement.closest('ul') || !text.parentElement.closest('h1,h2,h3,h4,.tb-title')) return;
+        offset = Math.max(0, Math.round(item.getBoundingClientRect().left - ce.getBoundingClientRect().left));
+      } else updates.push([block, offset]);
+    });
+  });
+  updates.forEach(([block, offset]) => {
+    block.classList.toggle('bullet-follow', offset > 0);
+    if (offset) block.style.setProperty('--bullet-follow', offset + 'px');
+    else block.style.removeProperty('--bullet-follow');
+  });
+}
+function queueBulletFollowIndent() {
+  if (!_bulletFollowTimer) _bulletFollowTimer = setTimeout(syncBulletFollowIndent, 60);
+}
+['blocks-container', 'rb-blocks-container'].forEach(id => {
+  const container = document.getElementById(id);
+  if (!container) return;
+  new MutationObserver(queueBulletFollowIndent).observe(container, { childList: true, subtree: true, characterData: true });
+  new ResizeObserver(queueBulletFollowIndent).observe(container);
+});
+
 document.addEventListener('input', event => { // 글을 고치면 목차도 갱신
   if (!event.target?.closest?.('#blocks-container, #rb-blocks-container')) return;
   clearTimeout(_tocRefreshTimer);
@@ -31792,7 +31839,7 @@ function tbFontFamily(fontFamily) {
         const start = editable.selectionStart;
         const lineStart = editable.value.lastIndexOf('\n', start - 1) + 1;
         const currentLine = editable.value.substring(lineStart, start);
-        isIndented = currentLine.startsWith('\u3000') || currentLine.startsWith('\t') || currentLine.match(/^ {1,4}/);
+        isIndented = /^[\u2002\u3000]/.test(currentLine) || currentLine.startsWith('\t') || currentLine.match(/^ {1,4}/);
       } else { // contenteditable
         const orderedListItem = tbOrderedListItemFromNode(parent, editable);
         isIndented = Number(orderedListItem?.dataset.listIndent || 0) > 0 || document.queryCommandState('indent');
@@ -32797,6 +32844,7 @@ function tbSkipOpeningIndentBlocks(html, boundaryIndex) {
 }
 // 줄 경계: <br>, 닫는 블록 태그, 줄바꿈 문자, 그리고 여는 블록 태그 직후.
 // Chrome은 Enter 시 "첫 문단<div>둘째 문단</div>"처럼 둘째 문단 앞에 여는 태그만 두기 때문이다.
+const TB_INDENT_UNIT = '\u2002'; // Tab 한 칸 = 0.5em(#446). 예전 전각 공백(\u3000)도 내어쓰기로 지운다
 const TB_INDENT_BOUNDARY_SOURCE = '(?:<br\\s*\\/?>|<\\/(?:div|p|li|h[1-4]|blockquote)>|<(?:div|p|li|h[1-4]|blockquote)(?:\\s[^>]*)?>|\\r?\\n)';
 function tbFindIndentBoundaryIndex(html, markerIndex) {
   const beforeMarker = html.slice(0, markerIndex);
@@ -32881,7 +32929,7 @@ function tbIndentContentEditable(root, dir) {
   const endMarkerHtml = endMarker.outerHTML;
   const markerHtmls = [startMarkerHtml, endMarkerHtml];
 
-  const indentUnit = '\u3000';
+  const indentUnit = TB_INDENT_UNIT;
   let html = htmlRoot.innerHTML;
   const startMarkerIndex = html.indexOf(startMarkerHtml);
   const endMarkerIndex = html.indexOf(endMarkerHtml);
@@ -32915,7 +32963,7 @@ function tbIndentContentEditable(root, dir) {
       continue;
     }
 
-    if (nextHtml.slice(boundaryIndex, boundaryIndex + indentUnit.length) === indentUnit) {
+    if (/[\u2002\u3000]/.test(nextHtml.charAt(boundaryIndex))) {
       nextHtml = `${nextHtml.slice(0, boundaryIndex)}${nextHtml.slice(boundaryIndex + indentUnit.length)}`;
       changed = true;
       continue;
@@ -32961,14 +33009,14 @@ function tbIndentTextInput(ta, dir) {
   const blockStart = ta.value.lastIndexOf('\n', start - 1) + 1;
   let blockEnd = ta.value.indexOf('\n', end);
   if (blockEnd < 0) blockEnd = ta.value.length;
-  const indentUnit = '\u3000';
+  const indentUnit = TB_INDENT_UNIT;
   const originalLines = ta.value.substring(blockStart, blockEnd).split('\n');
   let removedFirstLine = 0;
   let removedTotal = 0;
 
   const nextLines = originalLines.map((line, index) => {
     if (dir > 0) return indentUnit + line;
-    if (line.startsWith(indentUnit)) {
+    if (/^[\u2002\u3000]/.test(line)) {
       removedTotal += indentUnit.length;
       if (index === 0) removedFirstLine = indentUnit.length;
       return line.slice(indentUnit.length);
@@ -50365,17 +50413,18 @@ function renderRbChapterList() {
     if (!childMap.has(parentId)) childMap.set(parentId, []);
     childMap.get(parentId).push(c);
   });
-  function chapterItemHtml(c, depth) {
+  function chapterItemHtml(c, depth, shift) {
+    var level = anchorLevel(c);
     var isSub = depth > 0;
     var isActive = c.id === (currentRulebookTocId || currentChapterId);
-    var padLeft = 14 + Math.min(Math.max(depth, 0), 6) * 8;
+    var padLeft = 14 + Math.min(Math.max(depth, 0), 6) * 8 + shift;
     var hasChildren = (childMap.get(c.id) || []).length > 0;
     var isCollapsed = !!c.tocCollapsed;
     var foldBtn = hasChildren
       ? '<span class="rb-chapter-item-fold' + (isCollapsed ? ' collapsed' : '') + '" onclick="event.stopPropagation();rbToggleChapterFold(\'' + c.id + '\')" title="' + (isCollapsed ? '펼치기' : '접기') + '">▾</span>'
       : '';
     var subAdd = '<span class="rb-chapter-item-subadd" onclick="event.stopPropagation();rbAddSubChapter(\'' + c.id + '\')" title="하위 챕터 추가">＋</span>';
-    return '<button class="rb-chapter-item' + (isSub ? ' sub' : '') + (c.targetBlockId ? ' anchor' : '') + (isActive ? ' active' : '') + '" style="padding-left:' + padLeft + 'px" draggable="true" data-chapter-id="' + c.id + '" onclick="rbSelectChapter(\'' + c.id + '\')" oncontextmenu="return rbOpenChapterCtxMenu(event,\'' + c.id + '\')">'
+    return '<button class="rb-chapter-item' + (isSub ? ' sub' : '') + (c.targetBlockId ? ' anchor' : '') + (level >= 2 ? ' anchor-level-' + level : '') + (isActive ? ' active' : '') + '" style="padding-left:' + padLeft + 'px" draggable="true" data-chapter-id="' + c.id + '" onclick="rbSelectChapter(\'' + c.id + '\')" oncontextmenu="return rbOpenChapterCtxMenu(event,\'' + c.id + '\')">'
       + '<span class="rb-chapter-item-label" title="' + esc(c.title || '') + '" ondblclick="event.stopPropagation();rbRenameChapterPrompt(\'' + c.id + '\')">' + esc(c.title || '(챕터)') + '</span>'
       + subAdd
       + '<span class="rb-chapter-item-del" onclick="event.stopPropagation();rbDeleteChapter(\'' + c.id + '\')" title="삭제">✕</span>'
@@ -50385,8 +50434,17 @@ function renderRbChapterList() {
   var anchorIds = new Set(chapters.map(function(c) { return c.targetBlockId; }).filter(Boolean));
   var outlines = new Map(); // 챕터 id → 본문 제목 줄(#426)
   chapters.forEach(function(c) { if (!c.targetBlockId) outlines.set(c.id, tocBlockOutline(c.blocks, anchorIds).filter(function(row) { return !row.id; })); });
+  // 블록 링크 항목의 제목 단계: 그 블록의 첫 제목(#445). 제목이 없으면 null
+  function anchorLevel(c) {
+    if (!c.targetBlockId) return null;
+    for (var list of outlines.values()) {
+      var row = list.find(function(r) { return r.owner === c.targetBlockId; });
+      if (row) return row.level;
+    }
+    return null;
+  }
   _rbTocHeadings = [];
-  function headingsHtml(c, depth) {
+  function headingsHtml(c, depth, shift) {
     var rows = [];
     if (!c.targetBlockId) rows = (outlines.get(c.id) || []).filter(function(row) { return !row.owner; }).map(function(row) { return Object.assign({ chapterId: c.id }, row); });
     else outlines.forEach(function(list, chapterId) {
@@ -50394,21 +50452,26 @@ function renderRbChapterList() {
     });
     return rows.map(function(row) {
       var index = _rbTocHeadings.push(row) - 1;
-      var pad = 24 + Math.min(Math.max(depth, 0), 6) * 8 + row.level * 10;
+      var pad = 24 + Math.min(Math.max(depth, 0), 6) * 8 + Math.max(0, row.level - (anchorLevel(c) || 0)) * 10 + shift;
       return '<button class="rb-toc-heading toc-heading-' + row.level + '" style="padding-left:' + pad + 'px" onclick="rbJumpToHeading(' + index + ')" title="' + esc(row.text) + '">' + esc(row.text) + '</button>';
     }).join('');
   }
-  function renderChapterBranch(parentId, depth, trail) {
-    return (childMap.get(parentId) || []).map(function(c) {
+  function renderChapterBranch(parentId, depth, trail, shift) {
+    var siblings = childMap.get(parentId) || [];
+    var levels = siblings.map(anchorLevel).filter(function(level) { return level !== null; });
+    var top = Math.min.apply(null, levels); // 같은 부모 아래 가장 높은 제목 단계 기준으로 들여쓴다
+    return siblings.map(function(c) {
       if (trail.has(c.id)) return '';
+      var level = anchorLevel(c);
+      var own = shift + (level === null ? 0 : (level - top) * 10);
       var nextTrail = new Set(trail);
       nextTrail.add(c.id);
-      var html = chapterItemHtml(c, depth) + headingsHtml(c, depth);
-      if (!c.tocCollapsed) html += renderChapterBranch(c.id, depth + 1, nextTrail);
+      var html = chapterItemHtml(c, depth, own) + headingsHtml(c, depth, own);
+      if (!c.tocCollapsed) html += renderChapterBranch(c.id, depth + 1, nextTrail, own);
       return html;
     }).join('');
   }
-  listEl.innerHTML = renderChapterBranch('', 0, new Set());
+  listEl.innerHTML = renderChapterBranch('', 0, new Set(), 0);
   rbAttachChapterListDnd(listEl);
 }
 

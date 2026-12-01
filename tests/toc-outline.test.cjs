@@ -16,5 +16,5 @@ const out = ctx.tocBlockOutline(blocks, new Set(['b', 'e']));
 ok(out.map(r => r.id ? '[' + r.id + ']' : r.text + '@' + r.owner + '#' + r.nth).join() === '앞@null#0,[b],머리@b#0,같음@b#0,같음@b#1,[e],인용 안@e#0', '문서 순서·소속 블록·같은 제목 순번: ' + out.map(r => r.id || r.text).join());
 ok(out[4].top === 'b' && out[6].top === 'd', '최상위 블록 기억');
 ok(ctx.tocBlockOutline([{ id: 'x', content: 'no heading' }], new Set(['x'])).length === 1, '제목 없는 블록은 항목만');
-ok(/addEventListener\('input'[\s\S]{0,600}?}, 300\);/.test(html) && /headingsHtml\(c, depth\)/.test(html), '300ms 갱신·룰북 목차 연결');
+ok(/addEventListener\('input'[\s\S]{0,600}?}, 300\);/.test(html) && /headingsHtml\(c, depth, own\)/.test(html), '300ms 갱신·룰북 목차 연결');
 process.exit(f ? 1 : 0);
