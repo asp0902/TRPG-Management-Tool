@@ -6,6 +6,7 @@ ok(/\[contenteditable\] h2 \{ font-size: 21px; font-weight: 700; color: #111; ma
 ok(/\[contenteditable\] h4 \{ font-size: 16px; font-weight: 400; color: #6b7280; margin: 0\.5em 0 0\.4em; \}/.test(html), '부제목 규칙');
 ok(/p\.tb-title \{ font-size: 30px; font-weight: 400; color: #111; line-height: 1\.3; margin: 0 0 0\.3em; \}/.test(html), '제목 규칙(편집기 밖에서도)');
 ok(/> h1:first-child[^{]*\{ margin-top: 0; \}/.test(html), '첫 요소 위 여백 0');
+ok(html.includes('[contenteditable] > :first-child > :first-child) > :is(h1, h2, h3, h4):first-child { margin-top: 0; }'), '감싼 첫 제목 위 여백 0(#439)');
 ok(/const BLOCK_TYPE_CSS = \{ title:'font-size:30px;font-weight:400;color:#111', h1:'font-size:26px;[^}]*h4:'font-size:16px;font-weight:400;color:#6b7280' \}/.test(html), '매크로 경로 BLOCK_TYPE_CSS 도 같은 값');
 const menu = [...html.matchAll(/class="tb-block-type-option" role="option" data-value="([^"]*)">([^<]*)</g)].map(m => m[1] + ':' + m[2]).join();
 ok(menu === ':일반 텍스트,title:제목,h4:부제목,h1:제목 1,h2:제목 2,h3:제목 3', '메뉴 6항목');
