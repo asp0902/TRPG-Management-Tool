@@ -3392,7 +3392,7 @@ ruby > rt { font-size: 0.5em; line-height: 1; font-weight: 400; }
 .toc-item {
   display: flex; align-items: center; gap: 6px;
   padding: 4px 14px 4px calc(14px + var(--toc-indent, 0px)); cursor: pointer; border-radius: 0;
-  font-size: 12px; color: #444; line-height: 1.4;
+  font-size: 14px; font-weight: 700; color: #444; line-height: 1.4;
   transition: background 0.1s, color 0.1s;
   text-decoration: none; border: none; background: none;
   text-align: left; width: 100%; font-family: inherit;
@@ -4228,15 +4228,25 @@ ul[data-tb-bullet="custom"] > li::marker { letter-spacing: 0.054em; }
 [contenteditable] li + li {
   margin-top: 4px;
 }
+li:has(> p.tb-title:first-child)::marker { font-size: 30px; }
+li:has(> h1:first-child)::marker { font-size: 26px; }
+li:has(> h2:first-child)::marker { font-size: 21px; }
+li:has(> h3:first-child)::marker { font-size: 17px; }
+li:has(> h4:first-child)::marker { font-size: 16px; }
+[contenteditable] li > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+[contenteditable] li > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0; }
 [contenteditable] ul { list-style-type: disc; }
 [contenteditable] ol { list-style-type: decimal; }
 [contenteditable] ol ol { list-style-type: lower-alpha; }
 [contenteditable] ol ol ol { list-style-type: lower-roman; }
 /* 목차 개요(#426) */
-.toc-item.toc-heading { font-size: 12px; color: #555; padding-top: 3px; padding-bottom: 3px; }
-.rb-toc-heading { display: block; width: 100%; padding: 3px 10px 3px 14px; border: 0; background: transparent; text-align: left; font: inherit; font-size: 11px; color: #777; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.toc-item.toc-heading { color: #555; padding-top: 3px; padding-bottom: 3px; }
+.rb-toc-heading { display: block; width: 100%; padding: 3px 10px 3px 14px; border: 0; background: transparent; text-align: left; font: inherit; color: #777; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .rb-toc-heading:hover { background: rgba(127,127,127,0.18); }
-.toc-item.toc-heading.toc-heading-1, .rb-toc-heading.toc-heading-1 { font-weight: 700; }
+.toc-item.toc-heading-0, .rb-toc-heading.toc-heading-0 { font-size: 12.5px; font-weight: 700; }
+.toc-item.toc-heading-1, .rb-toc-heading.toc-heading-1 { font-size: 12px; font-weight: 600; }
+.toc-item.toc-heading-2, .rb-toc-heading.toc-heading-2 { font-size: 11.5px; font-weight: 400; }
+.toc-item.toc-heading-3, .rb-toc-heading.toc-heading-3 { font-size: 11px; font-weight: 400; }
 /* 번호 목록 스타일(#424): 가장 바깥 ol 의 data-tb-num. 편집기 밖(보기·내보내기)에서도 같은 모양이 되도록 [contenteditable] 로 한정하지 않는다.
    단계는 앱의 들여쓰기(li[data-list-indent]) 와 중첩 ol 둘 다 같은 규칙으로 센다 */
 ol[data-tb-num] { counter-reset: tbl0 tbl1 tbl2; }
@@ -6971,8 +6981,8 @@ body.block-pointer-dragging {
 .rb-chapter-add-btn { background: none; border: none; cursor: pointer; padding: 0 4px; font-size: 16px; color: #bbb; line-height: 1; border-radius: 4px; font-family: inherit; transition: background 0.1s, color 0.1s; }
 .rb-chapter-add-btn:hover { background: #ebebeb; color: #111; }
 .rb-chapter-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 8px; }
-.rb-chapter-item { display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; cursor: pointer; font-size: 13px; color: #444; line-height: 1.4; border: none; background: none; text-align: left; width: 100%; font-family: inherit; transition: background 0.1s; }
-.rb-chapter-item.sub { padding-left: 30px; font-size: 12px; color: #666; }
+.rb-chapter-item { display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; cursor: pointer; font-size: 14px; font-weight: 700; color: #444; line-height: 1.4; border: none; background: none; text-align: left; width: 100%; font-family: inherit; transition: background 0.1s; }
+.rb-chapter-item.sub { padding-left: 30px; font-size: 13px; color: #666; }
 .rb-chapter-item.anchor .rb-chapter-item-label::before { content: '#'; color: #aaa; margin-right: 5px; font-weight: 700; }
 .rb-chapter-item:hover { background: #f0f0f0; color: #111; }
 .rb-chapter-item.active { background: #d5d5d5; color: #111; font-weight: 700; }
@@ -16597,7 +16607,7 @@ function tocHeadingsInHtml(html) {
     const text = m[3].replace(/<(rt|rp)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/<br\b[^>]*>/gi, ' ').replace(/<[^>]*>/g, '')
       .replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, k) => k[0] === '#' ? String.fromCodePoint(Math.min(0x10ffff, parseInt(k.slice(/x/i.test(k[1]) ? 2 : 1), /x/i.test(k[1]) ? 16 : 10) || 32)) : (ent[k.toLowerCase()] ?? all))
       .replace(/[\s ​]+/g, ' ').trim();
-    if (text) out.push({ level: tag === 'p' ? 1 : Number(tag[1]), text });
+    if (text) out.push({ level: tag === 'p' ? 0 : Number(tag[1]), text }); // 제목 0, 제목 1~3 = 1~3(#436)
   }
   return out;
 }
@@ -16688,7 +16698,7 @@ function renderToc(blocks) {
   list.innerHTML = outline.map(row => {
     if (!row.id) {
       const index = _tocHeadings.push(row) - 1;
-      return `<button class="toc-item toc-heading toc-heading-${row.level}" style="--toc-indent:${(lastRank + row.level) * 16}px" onclick="tocRevealHeading('blocks-container',_tocHeadings[${index}])"><span class="toc-label" title="${esc(row.text)}">${esc(row.text)}</span></button>`;
+      return `<button class="toc-item toc-heading toc-heading-${row.level}" style="--toc-indent:${(lastRank + 1) * 16 + row.level * 10}px" onclick="tocRevealHeading('blocks-container',_tocHeadings[${index}])"><span class="toc-label" title="${esc(row.text)}">${esc(row.text)}</span></button>`;
     }
     const b = itemById.get(row.id);
     let label = '';
@@ -32092,8 +32102,16 @@ function tbBulletRootChild(node, root) {
   while (current?.parentNode && current.parentNode !== root) current = current.parentNode;
   return current?.parentNode === root ? current : null;
 }
+// 글머리 범위는 본문 표 칸을 벗어나지 않는다.
+function tbBulletScope(root, range) {
+  const node = range.commonAncestorContainer;
+  const cell = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest?.('td,th');
+  return cell && cell !== root && root.contains(cell) ? cell : root;
+}
+const TB_BULLET_KEEP_SELECTOR = 'h1,h2,h3,h4,p.tb-title'; // 단락 스타일은 li 안에 태그째 둔다(#435)
 function tbExpandCEBulletRange(root, sourceRange) {
   const range = sourceRange.cloneRange();
+  root = tbBulletScope(root, range);
   const startBlock = tbBulletClosestBlock(range.startContainer, root);
   if (startBlock) {
     range.setStartBefore(startBlock);
@@ -32171,9 +32189,14 @@ function tbBuildCEBulletFragment(lines, marker, symbol) {
       output.appendChild(list);
     }
     const item = document.createElement('li');
-    if (line.source?.className) item.className = line.source.className;
-    if (line.source?.getAttribute?.('style')) item.setAttribute('style', line.source.getAttribute('style'));
-    line.nodes.forEach(node => item.appendChild(node));
+    let target = item;
+    if (line.source?.matches?.(TB_BULLET_KEEP_SELECTOR)) {
+      target = item.appendChild(line.source.cloneNode(false));
+    } else {
+      if (line.source?.className) item.className = line.source.className;
+      if (line.source?.getAttribute?.('style')) item.setAttribute('style', line.source.getAttribute('style'));
+    }
+    line.nodes.forEach(node => target.appendChild(node));
     list.appendChild(item);
   });
   return output;
@@ -32191,17 +32214,30 @@ function tbApplyCEBullet(root, sourceRange, symbol) {
     currentList.style.listStyleType = marker;
     tbSetListBullet(currentList, symbol);
   } else {
-    if (range.collapsed) {
-      const block = ancestor?.closest?.('p,div,h1,h2,h3,h4,blockquote');
-      if (block && block !== root && root.contains(block)) {
+    const scope = tbBulletScope(root, range);
+    const found = range.collapsed ? ancestor?.closest?.('p,div,h1,h2,h3,h4,blockquote') : null;
+    const block = found && found !== scope && scope.contains(found) ? found : null;
+    const caret = range.collapsed ? { node: range.startContainer, offset: range.startOffset } : null;
+    const keepCaret = item => { // 커서만 둔 적용은 커서 자리를 지킨다
+      if (item.contains(caret.node)) { range.setStart(caret.node, caret.offset); range.collapse(true); }
+      else { range.selectNodeContents(item); range.collapse(!item.textContent); }
+    };
+    const expandedRange = block ? null : tbExpandCEBulletRange(root, range);
+    if (range.collapsed && (block || !expandedRange.toString().trim())) {
+      if (block) {
         const list = document.createElement('ul');
         const item = document.createElement('li');
         list.style.listStyleType = marker;
         tbSetListBullet(list, symbol);
-        while (block.firstChild) item.appendChild(block.firstChild);
-        list.appendChild(item);
         block.replaceWith(list);
-        range.selectNodeContents(item);
+        list.appendChild(item);
+        if (block.matches(TB_BULLET_KEEP_SELECTOR)) item.appendChild(block);
+        else {
+          if (block.className) item.className = block.className;
+          if (block.getAttribute('style')) item.setAttribute('style', block.getAttribute('style'));
+          while (block.firstChild) item.appendChild(block.firstChild);
+        }
+        keepCaret(item);
       } else {
         const list = document.createElement('ul');
         const item = document.createElement('li');
@@ -32211,17 +32247,20 @@ function tbApplyCEBullet(root, sourceRange, symbol) {
         list.appendChild(item);
         range.insertNode(list);
         range.selectNodeContents(item);
+        range.collapse(true);
       }
     } else {
-      const expandedRange = tbExpandCEBulletRange(root, range);
       const lines = tbBulletFragmentLines(expandedRange.extractContents());
       const output = tbBuildCEBulletFragment(lines, marker, symbol);
       const first = output.firstChild;
       const last = output.lastChild;
       if (!first || !last) return false;
       expandedRange.insertNode(output);
-      range.setStartBefore(first);
-      range.setEndAfter(last);
+      if (caret) keepCaret(first);
+      else {
+        range.setStartBefore(first);
+        range.setEndAfter(last);
+      }
     }
     const nextRange = document.createRange();
     nextRange.setStart(range.startContainer, range.startOffset);
@@ -32328,7 +32367,9 @@ function tbUnwrapCEListItem(li, root) {
   const output = document.createDocumentFragment();
   let block = template.cloneNode(false);
   const flush = () => {
-    if ([...block.childNodes].some(hasContent)) output.appendChild(block);
+    const kept = [...block.childNodes].filter(hasContent);
+    if (kept.length === 1 && kept[0].matches?.(TB_BULLET_KEEP_SELECTOR) && !block.attributes.length) output.append(...block.childNodes);
+    else if (kept.length) output.appendChild(block);
     else if (!output.firstChild) {
       block.appendChild(document.createElement('br'));
       output.appendChild(block);
@@ -50244,7 +50285,7 @@ function renderRbChapterList() {
     });
     return rows.map(function(row) {
       var index = _rbTocHeadings.push(row) - 1;
-      var pad = 14 + (Math.min(Math.max(depth, 0), 6) + row.level) * 16;
+      var pad = 24 + Math.min(Math.max(depth, 0), 6) * 16 + row.level * 10;
       return '<button class="rb-toc-heading toc-heading-' + row.level + '" style="padding-left:' + pad + 'px" onclick="rbJumpToHeading(' + index + ')" title="' + esc(row.text) + '">' + esc(row.text) + '</button>';
     }).join('');
   }

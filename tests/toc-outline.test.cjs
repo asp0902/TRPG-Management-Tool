@@ -5,7 +5,7 @@ const ctx = {}; vm.createContext(ctx);
 vm.runInContext(html.slice(html.indexOf('function tocHeadingsInHtml'), html.indexOf('var _tocHeadings')), ctx);
 const J = v => JSON.stringify(v);
 const H = ctx.tocHeadingsInHtml('<p class="tb-title">큰 <b>제목</b></p><h1>하나 &amp; &#44228;</h1><p>일반</p><h4>부제목</h4><h2><br></h2><h2><ruby>漢<rt>한</rt></ruby>&nbsp;둘</h2><div><h3 style="color:red">셋</h3></div>');
-ok(J(H) === J([{ level: 1, text: '큰 제목' }, { level: 1, text: '하나 & 계' }, { level: 2, text: '漢 둘' }, { level: 3, text: '셋' }]), '제목·제목 1~3 만(부제목·일반·빈 제목 제외): ' + J(H));
+ok(J(H) === J([{ level: 0, text: '큰 제목' }, { level: 1, text: '하나 & 계' }, { level: 2, text: '漢 둘' }, { level: 3, text: '셋' }]), '제목·제목 1~3 만(부제목·일반·빈 제목 제외): ' + J(H));
 ok(ctx.tocHeadingsInHtml('plain').length === 0 && ctx.tocHeadingsInHtml(null).length === 0, '글 아님');
 const blocks = [
   { id: 'a', type: 'text', content: '<h1>앞</h1>' },

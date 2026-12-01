@@ -24,4 +24,5 @@ for (const [input, expected] of [['• 하나', '하나'], ['- 둘', '둘'], ['�
 assert.equal(ctx.strip('•\u00a0붙여넣기'), '붙여넣기');
 assert.equal(ctx.strip('→→\u00a0 남겨 둔 공백'), ' 남겨 둔 공백');
 assert.equal(ctx.strip('•\t탭'), '•\t탭');
+assert.match(html, /line\.source\?\.matches\?\.\(TB_BULLET_KEEP_SELECTOR\)/, '글머리 적용 때 제목 태그 유지(#435)');
 console.log('bullet remove checks: OK');
