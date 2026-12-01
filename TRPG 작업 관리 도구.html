@@ -4250,8 +4250,9 @@ li:has(> h1:first-child)::marker, li:has(> h1:first-child)::before { font-size: 
 li:has(> h2:first-child)::marker, li:has(> h2:first-child)::before { font-size: 21px; color: #111; }
 li:has(> h3:first-child)::marker, li:has(> h3:first-child)::before { font-size: 17px; color: #222; }
 li:has(> h4:first-child)::marker, li:has(> h4:first-child)::before { font-size: 16px; color: #6b7280; }
-[contenteditable] li > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
-[contenteditable] li > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0.12em; }
+/* 항목 안의 제목은 글꼴 span 등으로 깊이 감싸여 있어도 여백을 두지 않는다(#462) */
+[contenteditable] li :is(h1, h2, h3, h4, p.tb-title) { margin-top: 0; margin-bottom: 0.12em; }
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title) :is(h1, h2, h3, h4, p.tb-title) { margin-top: 0 !important; margin-bottom: 0 !important; }
 [contenteditable] ul { list-style-type: disc; }
 [contenteditable] ol { list-style-type: decimal; }
 [contenteditable] ol ol { list-style-type: lower-alpha; }
@@ -29471,6 +29472,35 @@ function updateFontDropdown() {
 
 let tbFontPreview = null;
 
+// 선택을 span 으로 감싼다. 여러 줄(문단·제목·목록 항목)에 걸치면 줄을 쪼개지 않게 글자 조각마다 따로 감싼다(#462). 만든 span 목록을 돌려준다.
+function tbSurroundRange(range, span) {
+  if (!range.cloneContents().querySelector('h1,h2,h3,h4,p,div,ul,ol,li,blockquote,table')) {
+    span.appendChild(range.extractContents());
+    range.insertNode(span);
+    return [span];
+  }
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT), parts = [];
+  for (let node; (node = walker.nextNode());) {
+    if (!node.data.trim() || !range.intersectsNode(node)) continue;
+    const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
+    if (to > from) parts.push([node, from, to]);
+  }
+  return parts.map(([node, from, to]) => {
+    if (to < node.length) node.splitText(to);
+    const text = from ? node.splitText(from) : node, piece = span.cloneNode(false);
+    text.before(piece);
+    piece.appendChild(text);
+    return piece;
+  });
+}
+function tbSpansRange(spans) { // 감싼 조각 전체 선택
+  const range = document.createRange();
+  if (!spans.length) return range;
+  range.setStart(spans[0], 0);
+  range.setEnd(spans[spans.length - 1], spans[spans.length - 1].childNodes.length);
+  return range;
+}
+
 function tbSyncFontDropdownLabel() {
   const select = document.getElementById('tb-font-family');
   const trigger = document.getElementById('tb-font-trigger');
@@ -29523,7 +29553,7 @@ function tbToggleFontDropdown(event) {
 function tbPreviewFont(fontFamily) {
   if (!fontFamily || fontFamily === '__MORE__') {
     if (tbFontPreview) {
-      tbFontPreview.span.style.fontFamily = '';
+      tbFontPreview.spans.forEach(span => { span.style.fontFamily = ''; });
       document.getElementById('tb-font-family').value = tbFontPreview.selectValue;
       tbSyncFontDropdownLabel();
     }
@@ -29534,35 +29564,35 @@ function tbPreviewFont(fontFamily) {
     const range = target?.type === 'ce' ? target.range?.cloneRange?.() : null;
     if (!range || range.collapsed || !tbRangeInsideRoot(range, target.ta)) return;
     try {
-      const span = document.createElement('span');
-      span.appendChild(range.extractContents());
-      range.insertNode(span);
-      const previewRange = document.createRange();
-      previewRange.selectNodeContents(span);
+      const spans = tbSurroundRange(range, document.createElement('span'));
+      if (!spans.length) return;
+      const previewRange = tbSpansRange(spans);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(previewRange);
-      tbFontPreview = { root: target.ta, span, selectValue: document.getElementById('tb-font-family').value };
+      tbFontPreview = { root: target.ta, spans, selectValue: document.getElementById('tb-font-family').value };
     } catch(e) { return; }
   }
-  tbFontPreview.span.style.fontFamily = fontFamily;
+  tbFontPreview.spans.forEach(span => { span.style.fontFamily = fontFamily; });
   document.getElementById('tb-font-family').value = fontFamily;
   tbSyncFontDropdownLabel();
 }
 
 function tbEndFontPreview(fontFamily = '') {
   if (!tbFontPreview) return false;
-  const { root, span } = tbFontPreview;
-  const nodes = [...span.childNodes];
-  const range = document.createRange();
+  const { root, spans } = tbFontPreview;
+  const nodes = spans.flatMap(span => [...span.childNodes]);
+  let range = document.createRange();
   if (fontFamily) {
-    span.style.fontFamily = fontFamily;
-    if (normalizeFontNameForCompare(fontFamily) === 'nanum myeongjo') tbTightenNanumMyeongjoCommas(span);
-    range.selectNodeContents(span);
+    spans.forEach(span => {
+      span.style.fontFamily = fontFamily;
+      if (normalizeFontNameForCompare(fontFamily) === 'nanum myeongjo') tbTightenNanumMyeongjoCommas(span);
+    });
+    range = tbSpansRange(spans);
     tbCleanCEContainerStyle(root);
     root.dispatchEvent(new Event('input', { bubbles: true }));
   } else {
-    span.replaceWith(...nodes);
+    spans.forEach(span => span.replaceWith(...span.childNodes));
     if (nodes.length) {
       range.setStartBefore(nodes[0]);
       range.setEndAfter(nodes[nodes.length - 1]);
@@ -30075,13 +30105,12 @@ function tbApplyCEInlineStyle(prop, val) {
       const freshRange = s?.rangeCount > 0 ? s.getRangeAt(0) : range;
       const span = document.createElement('span');
       span.style[prop] = val;
-      const fragment = freshRange.extractContents();
-      tbStripStyleProp(fragment, prop);
-      span.appendChild(fragment);
-      freshRange.insertNode(span);
-      tbSplitStylePropAncestors(span, prop, ta);
-      const selRange = document.createRange();
-      selRange.selectNodeContents(span);
+      const spans = tbSurroundRange(freshRange, span);
+      spans.forEach(piece => {
+        tbStripStyleProp(piece, prop);
+        tbSplitStylePropAncestors(piece, prop, ta);
+      });
+      const selRange = tbSpansRange(spans);
       const offsets = tbRangeTextOffsets(ta, selRange);
       tbCleanInlineSpans(ta);
       tbCleanCEContainerStyle(ta);
@@ -31434,8 +31463,60 @@ function tbSelectedTextBlocks(root) { // 선택(커서)에 걸친 문단·제목
   return Array.from(root.querySelectorAll('p,h1,h2,h3,h4')).filter(el => { try { return range.intersectsNode(el); } catch (e) { return false; } });
 }
 // 예전에 겹친 제목은 HTML 로 다시 읽을 때 내용 없는 껍데기(빈 구분선)로 남는다. 글자 없는 줄은 <br> 이 있어 지워지지 않는다.
+// 제목이 제목을 감싸면 안쪽(실제 모양)만 남기고, 글꼴 등 span 이 제목·목록을 감싸면(앞뒤에 빈 줄이 생김) 그 안의 글자로 옮긴다(#462). 목록을 감싼 제목은 그대로 둔다.
+function tbNormalizeHeadings(root) {
+  const headings = () => [...root.querySelectorAll(TB_BULLET_KEEP_SELECTOR)];
+  for (let outer; (outer = headings().reverse().find(el => !el.querySelector('ul,ol') && el.querySelector(TB_BULLET_KEEP_SELECTOR)));) outer.replaceWith(...outer.childNodes);
+  const blockSelector = 'h1,h2,h3,h4,p,div,ul,ol,li';
+  const push = (el, span) => { // el 안의 이어진 글자 묶음마다 span 을 씌운다
+    let run = [];
+    const flush = () => {
+      if (run.some(node => node.nodeType !== Node.TEXT_NODE || node.data.trim())) {
+        const inner = span.cloneNode(false);
+        run[0].before(inner);
+        inner.append(...run);
+      }
+      run = [];
+    };
+    [...el.childNodes].forEach(node => {
+      if (node.nodeType === Node.ELEMENT_NODE && node.matches(blockSelector)) { flush(); push(node, span); }
+      else run.push(node);
+    });
+    flush();
+  };
+  [...root.querySelectorAll('span')].reverse().forEach(span => {
+    if (![...span.children].some(child => child.matches(blockSelector)) || span.closest('[contenteditable="false"]')) return;
+    push(span, span);
+    span.replaceWith(...span.childNodes);
+  });
+}
+// 글꼴·색 등을 여러 줄에 적용하면 span 이 목록·제목을 감싼다 → 저장되기 전에 바로 정리하고 선택을 지킨다(#462)
+document.addEventListener('input', event => {
+  const ce = event.target?.closest?.('.block-text-ce');
+  if (!ce || event.isComposing || !ce.querySelector('span > :is(h1, h2, h3, h4, p, div, ul, ol, li)')) return;
+  const selection = window.getSelection(), range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  const texts = [];
+  if (range && ce.contains(range.commonAncestorContainer)) {
+    const walker = document.createTreeWalker(ce, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) if (range.intersectsNode(node)) texts.push(node);
+  }
+  const first = texts[0], last = texts[texts.length - 1], collapsed = !!range?.collapsed;
+  const startAt = range?.startContainer === first ? range.startOffset : 0, endAt = range?.endContainer === last ? range.endOffset : last?.length;
+  tbNormalizeHeadings(ce);
+  if (!first?.isConnected || !last?.isConnected) return;
+  const next = document.createRange();
+  next.setStart(first, startAt);
+  next.setEnd(last, endAt);
+  if (collapsed) next.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(next);
+  savedCERange = next.cloneRange();
+  _savedFormatSel = { ta: ce, range: next.cloneRange() };
+  savedFormatTarget = { type: 'ce', ta: ce, range: next.cloneRange() };
+}, true);
 function tbRemoveEmptyHeadings(root) {
-  [...root.querySelectorAll('h1,h2,h3,h4,p')].reverse().forEach(el => { if (!el.childNodes.length) el.remove(); });
+  tbNormalizeHeadings(root);
+  [...root.querySelectorAll('h1,h2,h3,h4,p,li,ul,ol')].reverse().forEach(el => { if (!el.childNodes.length) el.remove(); });
 }
 // 목록에 단락 스타일 적용(#449). 브라우저 formatBlock 은 목록을 제목으로 겹겹이 감싸 구분선·목차 단계가 쌓이므로 항목 안의 제목을 직접 바꾼다.
 function tbApplyListBlockType(root, range, val) {
@@ -31826,11 +31907,9 @@ function tbApplyFontFamilyToCERange(fontFamily, target) {
       const workRange = range.cloneRange();
       const span = document.createElement('span');
       span.style.fontFamily = fontFamily;
-      span.appendChild(workRange.extractContents());
-      if (normalizeFontNameForCompare(fontFamily) === 'nanum myeongjo') tbTightenNanumMyeongjoCommas(span);
-      workRange.insertNode(span);
-      const newRange = document.createRange();
-      newRange.selectNodeContents(span);
+      const spans = tbSurroundRange(workRange, span);
+      if (normalizeFontNameForCompare(fontFamily) === 'nanum myeongjo') spans.forEach(piece => tbTightenNanumMyeongjoCommas(piece));
+      const newRange = tbSpansRange(spans);
       if (sel) { sel.removeAllRanges(); sel.addRange(newRange); }
       savedCERange = newRange.cloneRange();
       _savedFormatSel = { ta, range: newRange.cloneRange() };
@@ -32018,11 +32097,8 @@ function tbFontSize(val) {
       const range = sel.getRangeAt(0);
       const span = document.createElement('span');
       span.style.fontSize = size + 'px';
-      span.appendChild(range.extractContents());
-      range.insertNode(span);
       // 적용 직후 새 span 내용을 다시 선택 → 연속 변경 가능
-      const newRange = document.createRange();
-      newRange.selectNodeContents(span);
+      const newRange = tbSpansRange(tbSurroundRange(range, span));
       sel.removeAllRanges();
       sel.addRange(newRange);
       savedCERange = newRange.cloneRange();
@@ -32037,12 +32113,9 @@ function tbFontSize(val) {
     try {
       const span = document.createElement('span');
       span.style.fontSize = size + 'px';
-      span.appendChild(range.extractContents());
-      range.insertNode(span);
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
       // 적용 직후 새 span 내용을 다시 선택 → 연속 변경 가능
-      const newRange = document.createRange();
-      newRange.selectNodeContents(span);
+      const newRange = tbSpansRange(tbSurroundRange(range, span));
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
       _savedFormatSel = { ta, range: newRange.cloneRange() };
       savedCERange = newRange.cloneRange();
     } catch(e) { tbWrap(`font-size:${size}px`); }
@@ -33360,11 +33433,7 @@ function tbIndent(dir) {
           }
           const span = document.createElement('span');
           span.style.lineHeight = val;
-          span.appendChild(range.extractContents());
-          range.insertNode(span);
-
-          const nextRange = document.createRange();
-          nextRange.selectNodeContents(span);
+          const nextRange = tbSpansRange(tbSurroundRange(range, span));
           if (sel) {
             sel.removeAllRanges();
             sel.addRange(nextRange);

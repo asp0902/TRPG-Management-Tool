@@ -8,6 +8,6 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도�
 assert.match(html, /function tbStripStyleProp\(root, prop\)/);
 assert.match(html, /function tbSplitStylePropAncestors\(span, prop, root\)/);
 assert.match(html, /function tbCleanInlineSpans\(root\)/);
-assert.match(html, /tbStripStyleProp\(fragment, prop\);\s*span\.appendChild\(fragment\);\s*freshRange\.insertNode\(span\);\s*tbSplitStylePropAncestors\(span, prop, ta\);/);
+assert.match(html, /const spans = tbSurroundRange\(freshRange, span\);\s*spans\.forEach\(piece => \{\s*tbStripStyleProp\(piece, prop\);\s*tbSplitStylePropAncestors\(piece, prop, ta\);/);
 assert.match(html, /tbRangeFromTextOffsets\(ta, offsets\)/, '정리 뒤에도 선택을 글자 위치로 복원한다');
 console.log('inline style override checks: OK');

@@ -14,3 +14,4 @@ assert.equal(rows('<h1><h2><ul><li>가</li></ul></h2></h1>'), '[[2,"가"]]', '�
 assert.equal(rows('<h1><h4>가</h4></h1>'), '[]', '안쪽이 부제목이면 목차에 없음');
 assert.equal(rows('<ul><li><h3>가</h3></li></ul><h1>나</h1>'), '[[3,"가"],[1,"나"]]');
 console.log('list block type checks: OK');
+assert.match(html, /function tbNormalizeHeadings\(root\)/); assert.match(html, /tbNormalizeHeadings\(ce\);/, 'span 이 목록·제목을 감싼 구조는 바로 정리(#462)');
