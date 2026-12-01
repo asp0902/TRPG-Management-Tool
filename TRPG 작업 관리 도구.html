@@ -42073,8 +42073,90 @@ async function bootstrapApp() {
   bootMark('boot-done');
   console.info('[boot ms]', JSON.stringify(window.__bootTimings));
 }
+// ── 주소 라우팅(#442): 화면마다 #/… 주소와 브라우저 기록을 남겨 뒤로·앞으로 가기가 도구 안에서 움직인다 ──
+// #/script[/시나리오/info|body] · #/rulebook[/룰북[/목차]] · #/datasheet/시트 · #/그 밖의 페이지. 주소는 항상 현재 화면 상태에서 계산한다.
+let routeReady = false, routeApplying = false, routeQueued = false, routeLast = '';
+function routeHash() {
+  let parts = [currentPage];
+  if (currentPage === 'script' && cur()) parts.push(state.currentId, getActiveTab());
+  else if (currentPage === 'rulebook' && currentRulebookId) parts.push(currentRulebookId, currentRulebookTocId || currentChapterId);
+  else if (currentPage === 'datasheet') parts = _dsEditId ? ['datasheet', _dsEditId] : ['rulebook'];
+  return '#/' + parts.filter(Boolean).map(encodeURIComponent).join('/');
+}
+function routeParse(hash) {
+  if (!String(hash || '').startsWith('#/')) return null;
+  try {
+    const [page, id = '', sub = ''] = hash.slice(2).split('/').map(decodeURIComponent);
+    return normalizeAppPages([page]).includes(page) || page === 'datasheet' ? { page, id, sub } : null;
+  } catch (e) { return null; }
+}
+function routeApply(hash) { // 사라진 항목이면 그 페이지의 목록 화면으로
+  const route = routeParse(hash);
+  if (!route) return false;
+  const { page, id, sub } = route;
+  if (page === 'script') {
+    if (currentPage !== 'script') switchPage('script');
+    if (!state.scenarios.some(item => item.id === id)) { if (cur()) goScriptHome(); }
+    else if (state.currentId !== id) select(id, sub === 'body' ? 'body' : 'info');
+    else if (getActiveTab() !== sub) switchTab(sub === 'body' ? 'body' : 'info');
+  } else if (page === 'rulebook') {
+    const rb = state.rulebooks.find(item => item.id === id);
+    if (!rb && currentRulebookId) closeRulebookDetail();
+    if (!rb) saveRulebookEditor(); // 목록 주소에서 마지막 룰북이 다시 열리지 않게
+    if (currentPage !== 'rulebook') switchPage('rulebook');
+    if (rb && currentRulebookId !== id) openRulebookDetail(id);
+    if (rb && sub && (currentRulebookTocId || currentChapterId) !== sub) rbSelectChapter(sub);
+  } else if (page === 'datasheet') {
+    if (!findDataSheet(id)) switchPage('rulebook');
+    else if (_dsEditId !== id) openDataSheetEditor(id);
+    else if (currentPage !== 'datasheet') switchPage('datasheet');
+  } else if (currentPage !== page) switchPage(page);
+  return true;
+}
+function routeSync() { // 한 동작에서 화면 함수가 여러 번 불려도 기록은 1개
+  if (!routeReady || routeApplying || routeQueued) return;
+  routeQueued = true;
+  queueMicrotask(() => {
+    routeQueued = false;
+    const hash = routeHash();
+    if (hash === routeLast) return;
+    routeLast = hash;
+    history.pushState(null, '', hash);
+  });
+}
+function routeSettle() { // 주소를 실제 화면에 맞춘다(기록 추가 없음)
+  routeLast = routeHash();
+  if (location.hash !== routeLast) history.replaceState(null, '', routeLast);
+}
+function routeStart() {
+  if (isCharacterSheetPopupMode() || multiWin.detachedPage) return; // 한 화면만 여는 창
+  // 화면을 바꾸는 함수 뒤에 주소를 맞춘다. 새 화면 전환 함수를 만들면 여기에 추가한다.
+  ['switchPage', 'select', 'showEmptyState', 'switchTab', 'openRulebookDetail', 'closeRulebookDetail', 'rbSelectChapter', 'rbDeleteChapter', 'openDataSheetEditor'].forEach(name => {
+    const original = window[name];
+    window[name] = function(...args) {
+      try { return original.apply(this, args); } finally { routeSync(); }
+    };
+  });
+  try { routeApply(location.hash); } catch (e) { console.error('route restore failed:', e); }
+  routeSettle();
+  routeReady = true;
+  window.addEventListener('popstate', () => {
+    if (document.querySelector('.overlay.open, [id$="-backdrop"].open:not(#ch-sheet-backdrop)')) { // 입력 중인 창을 두고 화면이 바뀌지 않게
+      history.pushState(null, '', routeLast);
+      showToast('열린 창을 먼저 닫아 주세요.');
+      return;
+    }
+    tbCloseCtxMenu();
+    document.activeElement?.blur?.(); // 칸 편집을 확정한 뒤 이동
+    routeApplying = true;
+    try { routeApply(location.hash); } catch (e) { console.error('route failed:', e); }
+    finally { routeApplying = false; }
+    routeSettle();
+  });
+}
+
 syncSidebarForViewport();
-bootstrapApp().catch(err => {
+bootstrapApp().then(routeStart).catch(err => {
   console.error('bootstrap failed:', err);
   alert('저장 데이터를 불러오는 데 실패했습니다: ' + (err?.message || err));
   showEmptyState();
