@@ -13,3 +13,4 @@ assert.deepEqual([...ctx.ds_rowNumbers(rows)], [1, 2, 3, 4, 5], '수식이 있�
 assert.match(html, /: rowNumbers\[rowIdx\];/);
 console.log('ds row number checks: OK');
 assert.match(html, /<textarea class="ds-cat-name-input'/, '카테고리 행은 여러 줄 입력(#457)');
+assert.match(html, /new ResizeObserver\(ds_positionFillHandle\)/, '칸이 커지면 선택 상자도 따라간다(#458)');

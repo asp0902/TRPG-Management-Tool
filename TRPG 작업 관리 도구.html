@@ -45471,6 +45471,13 @@ function ds_positionFillHandle() {
   var body = document.getElementById('ds-editor-body');
   if (!body) return;
   if (!body._dsFillScrollBound) { body.addEventListener('scroll', ds_positionFillHandle); body._dsFillScrollBound = true; }
+  var table = body.querySelector('.ds-table'); // 줄바꿈 등으로 칸이 커지면 선택 상자·핸들도 따라간다(#458)
+  if (table && body._dsSizeWatched !== table && typeof ResizeObserver === 'function') {
+    if (body._dsSizeObserver) body._dsSizeObserver.disconnect();
+    body._dsSizeWatched = table;
+    body._dsSizeObserver = new ResizeObserver(ds_positionFillHandle);
+    body._dsSizeObserver.observe(table);
+  }
   var els = _dsFillEnsureEls(body);
   ds_positionSelectionBoxes(body);
   if (_dsFillCtx) return; // 드래그 중에는 갱신하지 않음
