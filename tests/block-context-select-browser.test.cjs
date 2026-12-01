@@ -60,12 +60,12 @@ const { chromium } = require('C:/Users/asp92/.cache/codex-runtimes/codex-primary
       block.circularCutGuard = block;
     }, ids.parent);
     await other.click({ button: 'right' });
-    await page.getByText('잘라내기', { exact: true }).click();
+    await page.getByText('2개 잘라내기', { exact: true }).click();
     assert.equal(await page.evaluate(() => cur().blocks.length), 2, '클립보드 생성 실패 시 원본을 삭제하면 안 됩니다.');
     await page.evaluate(id => { delete getBlockArrayInfo(id, 'blocks-container').block.circularCutGuard; }, ids.parent);
 
     await other.click({ button: 'right' });
-    await page.getByText('잘라내기', { exact: true }).click();
+    await page.getByText('2개 잘라내기', { exact: true }).click();
     assert.equal(await page.evaluate(() => cur().blocks.length), 0, '선택한 최상위 블록 트리 전체를 잘라내야 합니다.');
     assert.equal(await page.evaluate(() => _blockClipboard.blocks?.length), 2, '잘라낸 최상위 블록 순서를 클립보드에 보존해야 합니다.');
     assert.equal(await page.evaluate(() => _blockClipboard.blocks[0].children.some(block => block.content === '자식 블록 선택 문자열')), true, '잘라낸 중첩 자식 데이터를 보존해야 합니다.');
@@ -92,7 +92,7 @@ const { chromium } = require('C:/Users/asp92/.cache/codex-runtimes/codex-primary
     await child.click({ button: 'right' });
     await page.getByText('전체 블록 선택', { exact: true }).click();
     await other.click({ button: 'right' });
-    await page.getByText('복사', { exact: true }).click();
+    await page.getByText('2개 복사', { exact: true }).click();
     assert.equal(await page.evaluate(() => _blockClipboard.blocks?.length), 2, '선택된 최상위 블록 묶음을 복사해야 합니다.');
 
     await other.click({ button: 'right' });

@@ -12530,6 +12530,7 @@ function goScriptHome() {
 }
 function showEmptyState() {
   clearLastScriptView();
+  clearBlockRangeSelection();
   const hasScenarios = state.scenarios.length > 0;
   document.getElementById('no-scenario').style.display = hasScenarios ? 'none' : 'flex';
   const home = document.getElementById('script-home');
@@ -12922,6 +12923,7 @@ function renderCurrentRulebookDetailState(preferredChapterId = currentChapterId)
   if (nextChapterId) {
     rbSelectChapter(nextChapterId);
   } else {
+    clearBlockRangeSelection();
     currentChapterId = null;
     currentRulebookTocId = null;
     document.getElementById('rb-chapter-empty-state').style.display = '';
@@ -13414,6 +13416,12 @@ function selectBlock(id) {
 // BLOCK RANGE SELECTION - flattened visible block tree order
 let blockRangeSelectState = null;
 const blockRangeSelectedIds = new Set();
+let suppressBlockRangeClick = false;
+const BLOCK_RANGE_ACTION_SELECTOR = 'button, .block-actions, .branch-floating-actions, .branch-inner-block-actions, .roll-result-block-actions, .roll-sub-actions, .bib-roll-result-actions';
+const BLOCK_RANGE_CONTROL_SELECTOR = BLOCK_RANGE_ACTION_SELECTOR + ', select, input, textarea, a, ' +
+  '.ctx-menu, .tb-ctx-menu, .cp-panel, .link-insert-dialog, .block-insert-popup, .speech-edit-popup, ' +
+  '.tb-variation-panel, .block-text-css-panel, .roll-result-css-panel, .branch-ib-css-panel, ' +
+  '.branch-inner-roll-css-panel, .branch-ib-roll-result-css-panel, .ib-roll-css-panel, .ib-roll-result-css-panel';
 
 function clearBlockRangeSelection() {
   blockRangeSelectedIds.clear();
@@ -13437,31 +13445,24 @@ function getBlockRangeRootCidFromElement(el) {
   return 'blocks-container';
 }
 
-function getRangeSelectableBlock(target) {
+function getBlockRangeContainer() {
+  if (currentPage === 'rulebook') return document.getElementById('rb-chapter-content');
+  if (currentPage !== 'script') return null;
+  const panel = document.getElementById('panel-body');
+  return panel?.classList.contains('active') ? panel : null;
+}
+
+function getRangeSelectableBlock(target, container = getBlockRangeContainer()) {
   const el = target?.nodeType === Node.TEXT_NODE ? target.parentElement : target;
-  if (!el) return null;
-
-  const block = el.closest?.('.block');
-  const panelBody = document.getElementById('panel-body');
-
-  if (!block || !panelBody || !panelBody.contains(block)) return null;
-  if (!block.dataset?.id) return null;
-
-  return block;
+  const block = el?.closest?.('.block');
+  return block?.dataset.id && container?.contains(block) ? block : null;
 }
 
 function isBlockRangeStartTarget(target) {
   const el = target?.nodeType === Node.TEXT_NODE ? target.parentElement : target;
   if (!el) return false;
 
-  if (el.closest?.(
-    'button, select, input, textarea, a, ' +
-    '.block-actions, .branch-inner-block-actions, ' +
-    '.tb-ctx-menu, .cp-panel, .link-insert-dialog, .block-insert-popup, .speech-edit-popup'
-  )) {
-    return false;
-  }
-
+  if (el.closest?.(BLOCK_RANGE_CONTROL_SELECTOR)) return false;
   return !!el.closest?.('[contenteditable="true"]');
 }
 
@@ -13471,79 +13472,21 @@ function isBlockRangeVisibleElement(el) {
 
 function flattenBlockTreeForRangeSelection(cid = 'blocks-container') {
   const root = getRootBlockListByCid(cid);
-  if (!root || !Array.isArray(root.blocks)) return [];
+  const container = document.getElementById(cid);
+  if (!root || !container) return [];
 
-  normalizeBlockTree(root.blocks);
-
-  const out = [];
-  const visited = new Set();
-
-  const pushBlock = (block, meta = {}) => {
-    if (!block || typeof block !== 'object' || !block.id) return;
-    if (visited.has(block.id)) return;
-
-    const el = document.querySelector(
-      `.block[data-id="${CSS.escape(block.id)}"][data-cid="${CSS.escape(cid)}"]`
-    );
-    if (!isBlockRangeVisibleElement(el)) return;
-
-    visited.add(block.id);
-    out.push({
-      id: block.id,
-      block,
-      el,
-      type: block.type || '',
-      ...meta,
-    });
-  };
-
-  const walk = (blocks, parent = null, relation = 'root') => {
-    if (!Array.isArray(blocks)) return;
-
-    blocks.forEach(block => {
-      if (!block || typeof block !== 'object') return;
-
-      pushBlock(block, { parent, relation });
-
-      if (Array.isArray(block.children)) {
-        walk(block.children, block, 'children');
-      }
-
-      if (Array.isArray(block.nestedCallouts)) {
-        walk(block.nestedCallouts, block, 'nestedCallouts');
-      }
-
-      if (Array.isArray(block.innerBlocks)) {
-        walk(block.innerBlocks, block, 'innerBlocks');
-      }
-
-      for (const key of ['items', 'subBlocks', 'blocks']) {
-        if (Array.isArray(block[key])) {
-          walk(block[key], block, key);
-        }
-      }
-
-      if (Array.isArray(block.rollResults)) {
-        block.rollResults.forEach(result => {
-          if (Array.isArray(result?.blocks)) {
-            walk(result.blocks, block, 'rollResultBlocks');
-          }
-        });
-      }
-    });
-  };
-
-  walk(root.blocks, null, 'root');
-
-  return out;
+  const blocks = new Map(getScriptBlockTreeItems(root.blocks).map(block => [block.id, block]));
+  const flat = [];
+  container.querySelectorAll('.block[data-id]').forEach(el => {
+    const id = el.dataset.id;
+    if (el.dataset.cid !== cid || !blocks.has(id) || !isBlockRangeVisibleElement(el)) return;
+    flat.push({ id, el, block: blocks.get(id) });
+    blocks.delete(id);
+  });
+  return flat;
 }
 
-function getFlattenRangeBetweenBlocks(startId, endId, cid = 'blocks-container') {
-  if (!startId || !endId) return [];
-
-  const flat = blockRangeSelectState?.flatTree || flattenBlockTreeForRangeSelection(cid);
-  const indexById = blockRangeSelectState?.indexById
-    || new Map(flat.map((item, index) => [item.id, index]));
+function getFlattenRangeBetweenBlocks(startId, endId, flat, indexById = new Map(flat.map((item, index) => [item.id, index]))) {
   const startIdx = indexById.get(startId);
   const endIdx = indexById.get(endId);
 
@@ -13555,7 +13498,7 @@ function getFlattenRangeBetweenBlocks(startId, endId, cid = 'blocks-container') 
   return flat.slice(from, to + 1);
 }
 
-function paintBlockRangeSelection(rangeItems, anchorId) {
+function paintBlockRangeSelection(rangeItems, anchor) {
   document.querySelectorAll('.block.range-selected, .block.range-select-anchor').forEach(el => {
     el.classList.remove('range-selected', 'range-select-anchor');
   });
@@ -13568,21 +13511,83 @@ function paintBlockRangeSelection(rangeItems, anchorId) {
     blockRangeSelectedIds.add(item.id);
   });
 
-  const anchorItem = rangeItems.find(item => item?.id === anchorId);
-  anchorItem?.el?.classList.add('range-select-anchor');
+  anchor?.classList.add('range-select-anchor');
+}
+
+function clearBlockRangeTextSelection() {
+  window.getSelection?.().removeAllRanges?.();
+  document.activeElement?.blur?.();
+  lastFocusedTA = null;
+  _savedFormatSel = null;
+  savedCERange = null;
+  savedFormatTarget = null;
+  tbCellSelClear();
 }
 
 function selectAllBlocks(cid = 'blocks-container') {
   const flat = flattenBlockTreeForRangeSelection(cid);
   if (!flat.length) return;
   clearBlockSelection();
-  paintBlockRangeSelection(flat, flat[0].id);
-  window.getSelection?.().removeAllRanges?.();
-  const target = document.activeElement;
-  if (target?.blur) target.blur();
-  lastFocusedTA = null;
-  _savedFormatSel = null;
-  savedCERange = null;
+  paintBlockRangeSelection(flat, flat[0].el);
+  clearBlockRangeTextSelection();
+}
+
+function getBlockRangeModifierTarget(e) {
+  if (e.button !== 0 || !(e.ctrlKey || e.metaKey || e.shiftKey)) return null;
+  if (e.target?.closest?.(BLOCK_RANGE_CONTROL_SELECTOR)) return null;
+  const container = getBlockRangeContainer();
+  const block = getRangeSelectableBlock(e.target, container);
+  if (!block) return null;
+  if (e.ctrlKey || e.metaKey) return { block, anchor: null };
+
+  const anchor = [
+    container.querySelector('.block.range-select-anchor'),
+    getRangeSelectableBlock(document.activeElement, container),
+    getRangeSelectableBlock(window.getSelection?.()?.anchorNode, container),
+    container.querySelector('.block.selected'),
+  ].find(isBlockRangeVisibleElement);
+  if (!anchor || anchor === block) return null;
+  return { block, anchor };
+}
+
+document.addEventListener('mousedown', e => {
+  suppressBlockRangeClick = false;
+  const target = getBlockRangeModifierTarget(e);
+  if (!target) return;
+  const { block, anchor } = target;
+  const cid = getBlockRangeRootCidFromElement(block);
+  const id = block.dataset.id;
+  const flat = flattenBlockTreeForRangeSelection(cid);
+  if (!flat.some(item => item.id === id)) return;
+  const range = anchor
+    ? getFlattenRangeBetweenBlocks(anchor.dataset.id, id, flat)
+    : flat.filter(item => item.id === id ? !blockRangeSelectedIds.has(id) : blockRangeSelectedIds.has(item.id));
+  if (anchor && !range.length) return;
+
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  suppressBlockRangeClick = true;
+  tbCloseCtxMenu();
+  if (blockRangeSelectState) clearBlockRangeSelection();
+  clearBlockSelection();
+  paintBlockRangeSelection(range, anchor || block);
+  clearBlockRangeTextSelection();
+}, true);
+
+document.addEventListener('click', e => {
+  if (!suppressBlockRangeClick || !e.detail) return;
+  suppressBlockRangeClick = false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
+function getVisibleBlockRangeSelection(container = getBlockRangeContainer()) {
+  if (!blockRangeSelectedIds.size) return [];
+  const selected = Array.from(container?.querySelectorAll('.block.range-selected') || []).filter(el =>
+    blockRangeSelectedIds.has(el.dataset.id) && isBlockRangeVisibleElement(el));
+  if (selected.length === blockRangeSelectedIds.size) return selected;
+  clearBlockRangeSelection();
+  return [];
 }
 
 function getTextFromBlockRangeField(el) {
@@ -13652,26 +13657,24 @@ function getBlockRangeClipboardTextForBlock(blockEl) {
   return getOwnEditableTextForBlock(blockEl);
 }
 
-function getBlockRangeClipboardText() {
-  return Array.from(blockRangeSelectedIds)
-    .map(id => document.querySelector(`.block.range-selected[data-id="${CSS.escape(id)}"]`))
+function getBlockRangeClipboardText(selection) {
+  return selection
     .map(getBlockRangeClipboardTextForBlock)
     .filter(Boolean)
     .join('\n');
 }
 
-function deleteSelectedBlockRange() {
-  if (!blockRangeSelectedIds.size) return;
-
-  const firstSelectedEl = document.querySelector('.block.range-selected');
-  const cid = firstSelectedEl ? getBlockRangeRootCidFromElement(firstSelectedEl) : 'blocks-container';
-  const idsToDelete = Array.from(blockRangeSelectedIds);
+function deleteSelectedBlockRange(expectedCid) {
+  const selection = getVisibleBlockRangeSelection();
+  if (!selection.length) return false;
+  const cid = getBlockRangeRootCidFromElement(selection[0]);
+  if (expectedCid && expectedCid !== cid) return false;
 
   let deletedCount = 0;
   let rootCidToRender = cid;
 
-  for (const id of idsToDelete) {
-    const info = getBlockArrayInfo(id, cid);
+  for (const el of selection) {
+    const info = getBlockArrayInfo(el.dataset.id, cid);
 
     if (info) {
       info.array.splice(info.index, 1);
@@ -13690,6 +13693,7 @@ function deleteSelectedBlockRange() {
       showToast(`${deletedCount}개의 블록이 삭제되었습니다.`);
     }
   }
+  return deletedCount > 0;
 }
 
 function rpMoveUp() {
@@ -14767,6 +14771,7 @@ function delScenario(id, e) {
 
 function select(id, tab = 'info') {
   frClearFindHighlights();
+  clearBlockRangeSelection();
   state.currentId = id;
   const s = cur(); if (!s) return;
   const folder = getFolderById(s.folderId, 'script');
@@ -16215,6 +16220,9 @@ function renderBlockListInto(container, blocks, ctx = {}) {
 
   // 렌더 경계: DOM을 새로 그리므로 레거시 content → children 승격을 여기서 수행한다.
   blocks = normalizeBlockTree(blocks, { promoteLegacyContent: true });
+  if (blockRangeSelectState || container.querySelector('.block.range-selected, .block.range-select-anchor')) {
+    clearBlockRangeSelection();
+  }
   container.innerHTML = '';
 
   const cid = ctx.cid || 'blocks-container';
@@ -17673,6 +17681,7 @@ function closeOpenContextMenusOnEscape(e) {
   const hasOpenContextMenu = !!_ctxMenu || !!_calloutTypeDropdown || !!(dsMenu && dsMenu.classList.contains('open'));
   if (!hasOpenContextMenu) return;
 
+  clearBlockRangeSelection();
   tbCloseCtxMenu();
   closeCalloutTypeDropdown();
   if (typeof _dsHideContextMenu === 'function') _dsHideContextMenu();
@@ -17824,10 +17833,12 @@ function tbGetScenarioMemoCtxItems(withSeparator = false, blockRef = null) {
   return withSeparator ? [...items, { sep: true }] : items;
 }
 
-function tbBuildBlockCtxMenu(e, id, cid, cssItem = null, extraItems = [], deleteAction = null, deleteLabel = '블록 삭제') {
+function tbBuildBlockCtxMenu(e, id, cid, cssItem = null, extraItems = [], deleteAction = null, deleteLabel = null) {
   const infoForPaste = getBlockArrayInfo(id, cid);
   const pasteTargetKey = makeBlockTargetKeyForArrayInfo(infoForPaste);
   const hasClip = !!_blockClipboard;
+  const selectedCount = getSelectedBlockRangeRoots(id, cid).length;
+  const countLabel = selectedCount > 1 ? `${selectedCount}개 ` : '';
   const items = [
     {
       icon: '<i class="fa-solid fa-square-check"></i>',
@@ -17838,8 +17849,8 @@ function tbBuildBlockCtxMenu(e, id, cid, cssItem = null, extraItems = [], delete
     { icon: '↑', label: '위로 이동', action: () => moveBlock(id, 'up', cid) },
     { icon: '↓', label: '아래로 이동', action: () => moveBlock(id, 'down', cid) },
     { sep: true },
-    { icon: '<i class="fa-solid fa-scissors"></i>', label: '잘라내기', action: () => cutBlock(id, cid) },
-    { icon: '<i class="fa-solid fa-copy"></i>', label: '복사', action: () => copyBlock(id, cid) },
+    { icon: '<i class="fa-solid fa-scissors"></i>', label: countLabel + '잘라내기', action: () => cutBlock(id, cid) },
+    { icon: '<i class="fa-solid fa-copy"></i>', label: countLabel + '복사', action: () => copyBlock(id, cid) },
   ];
   if (infoForPaste && pasteTargetKey) {
     items.push({
@@ -17869,7 +17880,7 @@ function tbBuildBlockCtxMenu(e, id, cid, cssItem = null, extraItems = [], delete
   }
   items.push({
     icon: '✕',
-    label: deleteLabel,
+    label: deleteLabel ?? (countLabel && !deleteAction ? countLabel + '블록 삭제' : '블록 삭제'),
     action: deleteAction || (() => delBlock(id, cid)),
     danger: true,
   });
@@ -23477,9 +23488,9 @@ function cutBlock(id, cid = 'blocks-container') {
   showToast('블록이 잘라내기 되었습니다.');
 }
 function getSelectedBlockRangeRoots(id, cid) {
-  if (!blockRangeSelectedIds.has(id)) return [];
+  if (!blockRangeSelectedIds.has(id) || !getVisibleBlockRangeSelection().some(el => el.dataset.id === id && el.dataset.cid === cid)) return [];
   return flattenBlockTreeForRangeSelection(cid).filter(item =>
-    blockRangeSelectedIds.has(item.id) && (!item.parent?.id || !blockRangeSelectedIds.has(item.parent.id)));
+    blockRangeSelectedIds.has(item.id) && !item.el.parentElement?.closest('.block.range-selected'));
 }
 function copyBlock(id, cid = 'blocks-container') {
   const info = getBlockArrayInfo(id, cid);
@@ -23588,6 +23599,7 @@ function moveBlock(id, dir, cid = 'blocks-container') {
   focusBlockAfterRender(id);
 }
 function delBlock(id, cid = 'blocks-container') {
+  if (blockRangeSelectedIds.has(id) && deleteSelectedBlockRange(cid)) return;
   const info = getBlockArrayInfo(id, cid);
   if (!info) return;
 
@@ -24401,6 +24413,10 @@ function rerenderBlockElement(blockId, cid = 'blocks-container') {
   const fresh = info.block.type === 'ending'
     ? mkEndingEl(info.block, cid, { depth, targetKey })
     : mkBlockEl(info.block, cid, { depth, targetKey });
+  const selectionSelector = '.block.range-selected, .block.range-select-anchor';
+  if (blockRangeSelectState || oldEl.matches(selectionSelector) || oldEl.querySelector(selectionSelector)) {
+    clearBlockRangeSelection();
+  }
   oldEl.replaceWith(fresh);
   return true;
 }
@@ -25651,50 +25667,32 @@ function clearScriptBodySelectionState(panelBody) {
 // 블록 내부 드래그는 텍스트 선택으로 유지하고, 전용 핸들만 위치 이동에 사용한다.
 // 본문 블록과 관련 편집 UI 밖을 클릭하면 블록/분기 선택을 함께 해제한다.
 document.addEventListener('mousedown', e => {
-  if (e.button !== 0) return;
-  if (_blockPointerDragState) return;
-  const block = e.target?.closest?.('.block');
-  const panelBody = document.getElementById('panel-body');
-  const scriptBodyActive = currentPage === 'script' && panelBody?.classList.contains('active');
+  if (e.button !== 0 || _blockPointerDragState?.dragging) return;
+  const container = getBlockRangeContainer();
+  const block = getRangeSelectableBlock(e.target, container);
+  const scriptBodyActive = currentPage === 'script' && container;
 
-  syncBlockDraggableState();
+  if (!_blockPointerDragState) syncBlockDraggableState();
 
-  if (block) {
-    if (scriptBodyActive && e.target === block) {
-      e.preventDefault();
-      clearScriptBodySelectionState(panelBody);
-      return;
-    }
-    if (!isBlockRangeStartTarget(e.target)) {
-      clearBlockRangeSelection();
-    }
+  if (blockRangeSelectedIds.has(block?.dataset.id) && e.target.closest(BLOCK_RANGE_ACTION_SELECTOR)) return;
 
-    return;
-  }
-  if (scriptBodyActive && !shouldPreserveScriptBodySelection(e.target)) {
-    clearScriptBodySelectionState(panelBody);
+  if ((!block || e.target === block) && scriptBodyActive && !shouldPreserveScriptBodySelection(e.target)) {
+    if (block) e.preventDefault();
+    clearScriptBodySelectionState(container);
     return;
   }
 
-  const rbContent = document.getElementById('rb-chapter-content');
-  if (rbContent && rbContent.contains(e.target)) {
-    if (lastFocusedTA && rbContent.contains(lastFocusedTA)) {
-      lastFocusedTA = null;
-    }
+  if (shouldPreserveScriptBodySelection(e.target)) return;
+  clearBlockRangeSelection();
+  if (!block && currentPage === 'rulebook' && container?.contains(e.target)) {
+    if (lastFocusedTA && container.contains(lastFocusedTA)) lastFocusedTA = null;
     _savedFormatSel = null;
     savedCERange = null;
   }
 }, true);
 
 document.addEventListener('mousedown', e => {
-  if (e.button !== 0) return;
-  if (_blockPointerDragState) return;
-
-  const panelBody = document.getElementById('panel-body');
-  if (!panelBody || !panelBody.contains(e.target)) {
-    if (!shouldPreserveScriptBodySelection(e.target)) clearBlockRangeSelection();
-    return;
-  }
+  if (e.button !== 0 || e.defaultPrevented || _blockPointerDragState) return;
 
   const startBlock = getRangeSelectableBlock(e.target);
   if (!startBlock || startBlock.draggable || !isBlockRangeStartTarget(e.target) || hasContentEditableDragSelection(e.target)) {
@@ -25706,8 +25704,6 @@ document.addEventListener('mousedown', e => {
   const indexById = new Map(flatTree.map((item, index) => [item.id, index]));
 
   if (!indexById.has(startBlock.dataset.id)) return;
-
-  clearBlockRangeSelection();
 
   blockRangeSelectState = {
     cid,
@@ -25726,13 +25722,13 @@ document.addEventListener('mousemove', e => {
   if (!currentBlock) return;
 
   const currentId = currentBlock.dataset.id;
-  const { cid, startId } = blockRangeSelectState;
+  const { cid, startId, flatTree, indexById } = blockRangeSelectState;
 
   if (getBlockRangeRootCidFromElement(currentBlock) !== cid) return;
   if (currentId === blockRangeSelectState.currentId) return;
   if (currentId === startId && !blockRangeSelectState.active) return;
 
-  const rangeItems = getFlattenRangeBetweenBlocks(startId, currentId, cid);
+  const rangeItems = getFlattenRangeBetweenBlocks(startId, currentId, flatTree, indexById);
 
   if (rangeItems.length <= 1) {
     if (blockRangeSelectState.active) {
@@ -25749,7 +25745,7 @@ document.addEventListener('mousemove', e => {
   document.body.classList.add('is-block-range-selecting');
   selectBlock(null);
 
-  paintBlockRangeSelection(rangeItems, startId);
+  paintBlockRangeSelection(rangeItems, flatTree[indexById.get(startId)].el);
 
   e.preventDefault();
 }, true);
@@ -25759,36 +25755,27 @@ document.addEventListener('mouseup', e => {
 
   const wasActive = blockRangeSelectState.active;
   blockRangeSelectState = null;
+  document.body.classList.remove('is-block-range-selecting');
 
   if (wasActive) {
-    window.getSelection?.().removeAllRanges?.();
-    document.body.classList.remove('is-block-range-selecting');
+    if (blockRangeSelectedIds.size) {
+      suppressBlockRangeClick = true;
+      clearBlockRangeTextSelection();
+    }
     e.preventDefault();
-  } else {
-    document.body.classList.remove('is-block-range-selecting');
   }
 }, true);
 
-document.addEventListener('copy', e => {
-  if (!blockRangeSelectedIds.size) return;
-
-  const panelBody = document.getElementById('panel-body');
-  if (!panelBody || !e.clipboardData) return;
-
+function isBlockRangeKeyboardTarget(container) {
   const active = document.activeElement;
-  if (
-    active &&
-    active !== document.body &&
-    active !== document.documentElement &&
-    !panelBody.contains(active)
-  ) {
-    return;
-  }
+  return !!container && (!active || active === document.body || active === document.documentElement || container.contains(active));
+}
 
-  const nativeSelectionText = String(window.getSelection?.().toString?.() || '').trim();
-  if (nativeSelectionText) return;
-
-  const text = getBlockRangeClipboardText();
+document.addEventListener('copy', e => {
+  const container = getBlockRangeContainer();
+  if (!blockRangeSelectedIds.size || !e.clipboardData || !isBlockRangeKeyboardTarget(container)) return;
+  if (hasNativeCopySelection()) return;
+  const text = getBlockRangeClipboardText(getVisibleBlockRangeSelection(container));
   if (!text) return;
 
   e.preventDefault();
@@ -25797,35 +25784,27 @@ document.addEventListener('copy', e => {
 });
 
 document.addEventListener('keydown', e => {
-  if (!blockRangeSelectedIds.size) return;
-
   if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopImmediatePropagation?.();
+    if (blockRangeSelectedIds.size) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+    }
     clearBlockRangeSelection();
     return;
   }
 
-  if (e.key === 'Delete' || e.key === 'Backspace') {
-    const panelBody = document.getElementById('panel-body');
-    const active = document.activeElement;
-    const activeOutsidePanel = active
-      && active !== document.body
-      && active !== document.documentElement
-      && panelBody
-      && !panelBody.contains(active);
-    if (activeOutsidePanel) return;
+  if (blockRangeSelectedIds.size && (e.key === 'Delete' || e.key === 'Backspace')) {
+    if (!isBlockRangeKeyboardTarget(getBlockRangeContainer())) return;
 
+    const active = document.activeElement;
     const isEditingText = active
       && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+    if (isEditingText && blockRangeSelectedIds.size === 1) return;
 
-    if (isEditingText && blockRangeSelectedIds.size === 1) {
-      return;
+    if (deleteSelectedBlockRange()) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
     }
-
-    e.preventDefault();
-    e.stopImmediatePropagation?.();
-    deleteSelectedBlockRange();
   }
 }, true);
 function resetBlockDragState() {
@@ -25924,6 +25903,7 @@ function beginBlockPointerDrag(e, blockId, cid, el) {
   if (e.button !== 0 || !blockId || !el) return;
   if (e.target?.closest?.('.block') !== el) return;
   if (isBlockEditTarget(e.target)) return;
+  if (getBlockRangeModifierTarget(e)) return;
   const dragHandle = e.target.closest(BLOCK_DRAG_HANDLE_SELECTOR);
   el.draggable = false;
   dragHandle.draggable = false;
@@ -28335,6 +28315,7 @@ function showToast(message) {
 }
 function switchTab(tab, keepFindHighlights = false) {
   if (!keepFindHighlights) frClearFindHighlights();
+  if (tab !== 'body' && currentPage === 'script') clearBlockRangeSelection();
   document.querySelectorAll('.tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab)); // 폴더 버튼(#script-home-btn)은 data-tab 이 없어 제외(#237)
   document.getElementById('panel-info').classList.toggle('active', tab==='info');
   document.getElementById('panel-body').classList.toggle('active', tab==='body');
@@ -33133,7 +33114,9 @@ function tbIndent(dir) {
         const containerId = currentPage === 'rulebook' ? 'rb-blocks-container' : 'blocks-container';
         const container = document.getElementById(containerId);
         if (!container) return 0;
-        const ces = Array.from(container.querySelectorAll('[contenteditable="true"]'));
+        const all = Array.from(container.querySelectorAll('[contenteditable="true"]'));
+        const picked = all.filter(ce => ce.closest('.block.range-selected')); // 블록을 골랐으면 그 블록만(#433)
+        const ces = picked.length ? picked : all;
         ces.forEach(ce => {
           let wrapper = tbGetWholeBlockLineHeightWrapper(ce);
           if (!wrapper) {
@@ -33147,7 +33130,7 @@ function tbIndent(dir) {
         });
 
         // 페이지 기본 줄간격 저장 — 이후 새로 추가되는 블록도 이 값으로 표시됨
-        setActivePageDefaultLineHeight(val);
+        if (ces.length === all.length) setActivePageDefaultLineHeight(val);
 
         return ces.length;
       }
@@ -33198,7 +33181,7 @@ function tbIndent(dir) {
       function tbLineHeight(val) {
         if (blockRangeSelectedIds.size > 0 || !lastFocusedTA) {
           const n = tbApplyLineHeightAllBlocks(val);
-          if (n) showToast(`전체 ${n}개 항목에 줄간격(${val})을 적용했습니다.`);
+          if (n) showToast(`${n}개 항목에 줄간격(${val})을 적용했습니다.`);
         } else if (isCE()) {
           tbApplyCELineHeight(val);
         } else {
@@ -34550,8 +34533,9 @@ function parseMacro(text) {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey||e.metaKey) && e.key === 's') { e.preventDefault(); saveAll(); }
   if ((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
-    if (!document.getElementById('panel-body')?.classList.contains('active')) return;
-    if (blockRangeSelectedIds.size) return;
+    const container = getBlockRangeContainer();
+    if (currentPage !== 'script' || !isBlockRangeKeyboardTarget(container)) return;
+    if (getVisibleBlockRangeSelection(container).length) return;
     if (hasNativeCopySelection()) return;
     const blockId = getActiveBlockId();
     if (blockId) {
@@ -41734,6 +41718,7 @@ const CSS_MACRO_PAGE_TITLES = {
 };
 function switchPage(page) {
   if (multiWin.detachedPage && page !== multiWin.detachedPage) return; // 분리 창은 그 페이지만 연다(#279)
+  clearBlockRangeSelection();
   frClearFindHighlights();
   // 데이터 시트는 _dsEditId 휘발성에 의존하므로 직접 진입 불가 → 룰북으로 리다이렉트
   if (page === 'datasheet' && !findDataSheet(_dsEditId)) page = 'rulebook';
@@ -50197,6 +50182,7 @@ function openRulebookDetail(id) {
   frClearFindHighlights();
   var rb = state.rulebooks.find(function(r) { return r.id === id; });
   if (!rb) return;
+  clearBlockRangeSelection();
   if (!Array.isArray(rb.chapters)) rb.chapters = [];
   currentRulebookId = id;
   currentChapterId = null;
@@ -50229,6 +50215,7 @@ function openRulebookDetail(id) {
 }
 
 function closeRulebookDetail() {
+  clearBlockRangeSelection();
   currentRulebookId = null;
   currentChapterId = null;
   currentRulebookTocId = null;
@@ -50457,6 +50444,7 @@ function rbSelectChapter(id) {
   var chapters = normalizeRbChapterEntries(rb);
   var entry = chapters.find(function(c) { return c.id === id; });
   if (!entry) return;
+  clearBlockRangeSelection();
   currentRulebookTocId = id;
   var ch = entry;
   var targetBlockId = entry.targetBlockId || '';
@@ -50542,6 +50530,7 @@ function rbDeleteChapter(id) {
   commitRulebookHistory(`chapter:${id}:delete`, { force: true });
   persist();
   if (deleteIds.has(currentChapterId)) {
+    clearBlockRangeSelection();
     currentChapterId = null;
     currentRulebookTocId = null;
     document.getElementById('rb-chapter-empty-state').style.display = '';
