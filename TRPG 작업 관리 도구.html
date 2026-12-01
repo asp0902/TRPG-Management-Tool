@@ -32090,12 +32090,34 @@ function tbBulletRootChild(node, root) {
 function tbBulletScope(root, range) {
   const node = range.commonAncestorContainer;
   const cell = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest?.('td,th');
-  return cell && cell !== root && root.contains(cell) ? cell : root;
+  let scope = cell && cell !== root && root.contains(cell) ? cell : root;
+  for (;;) { // 글 전체를 감싼 줄간격 요소는 남기고 그 안에서 바꾼다(#443)
+    const nodes = [...scope.childNodes].filter(child => child.nodeType !== Node.TEXT_NODE || child.data.trim());
+    if (nodes.length !== 1 || !nodes[0].matches?.('[data-tb-line-height-block]')) return scope;
+    scope = nodes[0];
+  }
+}
+// 선택한 글이 모두 글머리 목록 안이면 그 목록들(기호만 바꾼다, #443). 목록 밖 글이 섞이면 null
+function tbBulletSelectedLists(root, range) {
+  if (range.collapsed) return null;
+  const lists = new Set(), content = document.createRange();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode());) {
+    if (!node.data.trim()) continue;
+    content.selectNodeContents(node);
+    if (!tbCEBulletRangeOverlaps(range, content)) continue;
+    const list = node.parentElement.closest('ul,ol');
+    if (!list?.matches('ul') || !root.contains(list)) return null;
+    lists.add(list);
+  }
+  return lists.size ? [...lists] : null;
 }
 const TB_BULLET_KEEP_SELECTOR = 'h1,h2,h3,h4,p.tb-title'; // 단락 스타일은 li 안에 태그째 둔다(#435)
 function tbExpandCEBulletRange(root, sourceRange) {
   const range = sourceRange.cloneRange();
   root = tbBulletScope(root, range);
+  if (!root.contains(range.startContainer)) range.setStart(root, 0);
+  if (!root.contains(range.endContainer)) range.setEnd(root, root.childNodes.length);
   const startBlock = tbBulletClosestBlock(range.startContainer, root);
   if (startBlock) {
     range.setStartBefore(startBlock);
@@ -32133,7 +32155,13 @@ function tbBulletFragmentLines(fragment) {
       flush();
       if (node.matches('ul,ol')) {
         [...node.children].filter(child => child.matches('li')).forEach(child => {
-          lines.push({ nodes: [...child.childNodes], source: child });
+          let nodes = [...child.childNodes];
+          if (blockSource?.matches(TB_BULLET_KEEP_SELECTOR) && !child.querySelector(TB_BULLET_KEEP_SELECTOR)) { // 제목이 목록을 감싼 형태
+            const heading = blockSource.cloneNode(false);
+            heading.append(...nodes);
+            nodes = [heading];
+          }
+          lines.push({ nodes, source: child });
         });
       } else {
         const children = [...node.childNodes];
@@ -32194,9 +32222,12 @@ function tbApplyCEBullet(root, sourceRange, symbol) {
     ? range.commonAncestorContainer
     : range.commonAncestorContainer.parentElement;
   const currentList = ancestor?.closest?.('ul');
-  if (currentList && root.contains(currentList)) {
-    currentList.style.listStyleType = marker;
-    tbSetListBullet(currentList, symbol);
+  const lists = currentList && root.contains(currentList) ? [currentList] : tbBulletSelectedLists(root, range);
+  if (lists) {
+    lists.forEach(list => {
+      list.style.listStyleType = marker;
+      tbSetListBullet(list, symbol);
+    });
   } else {
     const scope = tbBulletScope(root, range);
     const found = range.collapsed ? ancestor?.closest?.('p,div,h1,h2,h3,h4,blockquote') : null;
