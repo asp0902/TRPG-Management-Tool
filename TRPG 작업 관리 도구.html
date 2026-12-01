@@ -10690,10 +10690,10 @@ const SHEET_TEMPLATES = {
         { id: 'note', label: '비고', type: 'text' },
       ]},
       { id: 'background', label: '캐릭터 설정', columns: 2, fields: [
-        { id: 'description', label: '캐릭터 설정', type: 'textarea', keepGridWidth: true },
-        { id: 'relicLifepath', label: '무구 라이프패스', type: 'textarea', keepGridWidth: true },
-        { id: 'relicSetting', label: '무구 설정', type: 'textarea', keepGridWidth: true },
-        { id: 'sessionLog', label: '세션 기록', type: 'textarea', keepGridWidth: true },
+        { id: 'description', label: '캐릭터 설정', type: 'textarea', keepGridWidth: true, autoGrow: true },
+        { id: 'relicLifepath', label: '무구 라이프패스', type: 'textarea', keepGridWidth: true, autoGrow: true },
+        { id: 'relicSetting', label: '무구 설정', type: 'textarea', keepGridWidth: true, autoGrow: true },
+        { id: 'sessionLog', label: '세션 기록', type: 'textarea', keepGridWidth: true, autoGrow: true },
       ]},
     ]
   },
@@ -54572,6 +54572,15 @@ function renderCharacterSheet(chId) {
   requestAnimationFrame(function() {
     bodyEl.querySelectorAll('.sh-dnd-personality-textarea').forEach(autoResizeDnd5ePersonalityTextarea);
     bodyEl.querySelectorAll('.sh-field-textarea[data-auto-grow="1"]').forEach(autoResizeSheetTextarea);
+    if (!bodyEl._growObserver && typeof ResizeObserver === 'function') { // 폭이 바뀌면 줄 수가 달라지므로 자동 높이 칸을 다시 맞춘다(#470). 높이만 바뀐 때는 건너뜀
+      var growWidth = bodyEl.clientWidth;
+      bodyEl._growObserver = new ResizeObserver(function() {
+        if (bodyEl.clientWidth === growWidth || !bodyEl.clientWidth) return;
+        growWidth = bodyEl.clientWidth;
+        bodyEl.querySelectorAll('.sh-field-textarea[data-auto-grow="1"]').forEach(autoResizeSheetTextarea);
+      });
+      bodyEl._growObserver.observe(bodyEl);
+    }
     bodyEl.querySelectorAll('.ar2e-sk-in').forEach(ds_ar2eSkillAutoWidth);
     bodyEl.querySelectorAll('.ar2e-sk-card').forEach(_ar2eEqualizeSkillAreas);
     fitCharacterPortraits(bodyEl);
