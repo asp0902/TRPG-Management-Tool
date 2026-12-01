@@ -42667,6 +42667,11 @@ function ds_normalizeVerticalAlign(value) {
 function ds_normalizeTextAlign(value) {
   return ['left', 'center', 'right', 'justify'].includes(value) ? value : 'left';
 }
+// 화면에 보이는 행 번호(#453): 카테고리·메모 행은 세지 않는다. 수식이 있는 시트는 A1 참조와 맞도록 실제 순서를 쓴다.
+function ds_rowNumbers(rows) {
+  var physical = rows.some(function(row) { return Object.values(row.cells || {}).some(ds_isFormula); }), n = 0;
+  return rows.map(function(row, i) { if (ds_isDataRow(row)) n++; return physical ? i + 1 : Math.max(1, n); });
+}
 function ds_isDataRow(row) { return !!(row && !row.isCategory && !row.isMemo); }
 // 메모·카테고리 행 전체 서식(#414): 칸이 하나뿐이라 가상 열 id '__row' 로 데이터 셀과 같은 cellStyles/cellAligns 형식을 재사용한다
 var DS_ROW_COL = '__row';
@@ -44214,7 +44219,7 @@ function ds_getSelectionStatusText(ds) {
   var cellRange = ds_getSelectedCellRangeInfo(ds);
   if (cellRange && cellRange.cellCount > 1) return cellRange.rowCount + '행 × ' + cellRange.colCount + '열';
   if (_dsActiveCellRowIdx !== null && _dsActiveCellColId) {
-    return ds_getColumnLabel(ds, _dsActiveCellColId) + ' · ' + (_dsActiveCellRowIdx + 1) + '행';
+    return ds_getColumnLabel(ds, _dsActiveCellColId) + ' · ' + ds_rowNumbers(ds.rows)[_dsActiveCellRowIdx] + '행';
   }
   if (ds_isAllSelected(ds)) return '전체';
   if (_dsSelectedRowIdxs.length && _dsSelectedColIds.length) return _dsSelectedRowIdxs.length + '행 × ' + _dsSelectedColIds.length + '열';
@@ -46196,6 +46201,7 @@ function _dsRenderFlatTable(ds) {
     }).join('')
     + '<th class="ds-col-add-th"><button class="ds-col-add-btn" onclick="ds_addColumn()" title="열 추가">＋</button></th>';
   // body
+  var rowNumbers = ds_rowNumbers(rows);
   var bodyRowsHtml = rows.map(function(row, rowIdx) {
     var _rh = (row && row.height && row.height >= 24) ? row.height : null;
     var _rhStyle = _rh ? ' style="height:' + _rh + 'px;"' : '';
@@ -46227,8 +46233,8 @@ function _dsRenderFlatTable(ds) {
     var rowAlign = ds_normalizeVerticalAlign(row.verticalAlign);
     var rowClass = 'ds-data-row ds-row-valign-' + rowAlign + (fltVis[rowIdx] ? '' : ' ds-row-filtered') + (_dsActiveRowIdx === rowIdx && _dsActiveCellRowIdx === null ? ' ds-active-row' : '') + (_dsSelectedRowIdxs.includes(rowIdx) ? ' ds-selected-row' : '');
     var rowHeaderHtml = headerEditMode === 'rows'
-      ? '<input class="ds-row-name-input" value="' + esc(row.rowName || '') + '" placeholder="' + (rowIdx + 1) + '" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()" onfocus="ds_setActiveRow(' + rowIdx + ')" oninput="ds_renameRow(' + rowIdx + ', this.value)">'
-      : (rowIdx + 1);
+      ? '<input class="ds-row-name-input" value="' + esc(row.rowName || '') + '" placeholder="' + rowNumbers[rowIdx] + '" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()" onfocus="ds_setActiveRow(' + rowIdx + ')" oninput="ds_renameRow(' + rowIdx + ', this.value)">'
+      : rowNumbers[rowIdx];
     var cells = cols.map(function(c, ci) {
       var mkey = rowIdx + ':' + ci;
       if (mergeMap.covered[mkey]) return ''; // 병합으로 덮인 칸은 그리지 않음(#395)
@@ -47494,7 +47500,7 @@ function ds_cfSelection(ds) { // 선택한 칸 → { rows:[id], cols:[id] } 또�
   });
   return rows.length && cols.length ? { rows: rows, cols: cols } : null;
 }
-function ds_cfRangeLabel(item, ds) { var s = item && ds_cfSpan(item, ds.rows, ds.columns); return s ? ds_colLetters(s.c1) + (s.r1 + 1) + ':' + ds_colLetters(s.c2) + (s.r2 + 1) : '(없음)'; }
+function ds_cfRangeLabel(item, ds) { var s = item && ds_cfSpan(item, ds.rows, ds.columns); return s ? ds_colLetters(s.c1) + ds_rowNumbers(ds.rows)[s.r1] + ':' + ds_colLetters(s.c2) + ds_rowNumbers(ds.rows)[s.r2] : '(없음)'; }
 function ds_dialogShow(id) {
   var dlg = document.getElementById(id);
   document.getElementById(id.replace('-dialog', '-backdrop')).classList.add('open'); dlg.classList.add('open');
@@ -47891,7 +47897,7 @@ function ds_groupPaint() { // 머리글에 그룹 막대(단계만큼 두꺼움)
       if (!box) { box = document.createElement('span'); box.className = 'ds-grp-box ' + (rows ? 'ds-grp-box-row' : 'ds-grp-box-col') + (after ? ' after' : ''); at.appendChild(box); }
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'ds-grp-btn'; btn.textContent = g.closed ? '＋' : '－';
-      btn.title = (rows ? '행 ' + (s[0] + 1) + '–' + (s[1] + 1) : '열 ' + ds_colLetters(s[0]) + '–' + ds_colLetters(s[1])) + (g.closed ? ' 펼치기' : ' 접기');
+      btn.title = (rows ? '행 ' + ds_rowNumbers(items)[s[0]] + '–' + ds_rowNumbers(items)[s[1]] : '열 ' + ds_colLetters(s[0]) + '–' + ds_colLetters(s[1])) + (g.closed ? ' 펼치기' : ' 접기');
       btn.setAttribute('aria-label', btn.title); btn.setAttribute('aria-expanded', String(!g.closed));
       btn.onmousedown = function(e) { e.preventDefault(); e.stopPropagation(); };
       btn.onclick = function(e) { e.stopPropagation(); ds_groupToggle(kind, g.id); };
@@ -48070,7 +48076,7 @@ function ds_openCleanDialog(mode) {
   if (!sc.rows.length) return;
   _dsCleanState = { mode: mode, scope: sc };
   $('ds-clean-title').textContent = mode === 'dedup' ? '중복 항목 삭제' : '텍스트를 열로 분할';
-  $('ds-clean-range').textContent = '대상: ' + ds_colLetters(sc.cols[0]) + (sc.rows[0] + 1) + ':' + ds_colLetters(sc.cols[sc.cols.length - 1]) + (sc.rows[sc.rows.length - 1] + 1);
+  $('ds-clean-range').textContent = '대상: ' + ds_colLetters(sc.cols[0]) + ds_rowNumbers(ds.rows)[sc.rows[0]] + ':' + ds_colLetters(sc.cols[sc.cols.length - 1]) + ds_rowNumbers(ds.rows)[sc.rows[sc.rows.length - 1]];
   $('ds-clean-dedup').style.display = mode === 'dedup' ? '' : 'none';
   $('ds-clean-split').style.display = mode === 'split' ? '' : 'none';
   if (mode === 'dedup') {
