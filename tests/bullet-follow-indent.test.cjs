@@ -11,4 +11,4 @@ assert.match(html, /\(level - top\) \* 10/);
 console.log('bullet follow indent checks: OK');
 assert.match(html, /function rowsBefore\(limit\)[\s\S]*?rows\[0\]\.at < limit/, '목차 제목은 본문 순서대로 블록 링크 항목 사이에');
 assert.match(html, /if \(tbIndentBulletHeading\(target, listRange/, '제목류 글머리 Tab 은 목록 단계를 바꾼다(#455)');
-assert.match(html, /:has\(> br:only-child\)[^{]*\{ margin-top: 0\.06em !important; margin-bottom: 0\.06em !important; \}/, '빈 제목 커서 세로 가운데(#456)');
+assert.match(html, /:has\(> br:only-child\)[^{]*\{ margin-top: 0.12em !important; margin-bottom: 0.12em !important; \}/, '빈 제목 커서 세로 가운데(#456)');

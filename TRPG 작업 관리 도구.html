@@ -3721,18 +3721,19 @@ body.is-block-range-selecting * {
 [contenteditable] h4 { font-size: 16px; font-weight: 400; color: #6b7280; margin: 0.5em 0 0.4em; }
 p.tb-title { font-size: 30px; font-weight: 400; color: #111; line-height: 1.3; margin: 0 0 0.3em; }
 [contenteditable] > h1:first-child, [contenteditable] > h2:first-child, [contenteditable] > h3:first-child, [contenteditable] > h4:first-child { margin-top: 0; }
-/* 마지막 요소의 아래 여백이 남으면 글이 위로 치우친다(#429). 블록 사이 간격은 블록 여백이 맡는다. 0.12em = 한글 글자가 줄 상자 안에서 아래로 앉는 만큼의 보정(#440) */
-[contenteditable] > h1:last-child, [contenteditable] > h2:last-child, [contenteditable] > h3:last-child, [contenteditable] > h4:last-child, [contenteditable] > p.tb-title:last-child { margin-bottom: 0.12em; }
+/* 마지막 요소의 아래 여백이 남으면 글이 위로 치우친다(#429). 블록 사이 간격은 블록 여백이 맡는다. 한글 글자가 줄 상자 안에서 아래로 앉는 만큼은 줄 상자를 늘려 맞춘다(#465) */
+[contenteditable] > h1:last-child, [contenteditable] > h2:last-child, [contenteditable] > h3:last-child, [contenteditable] > h4:last-child, [contenteditable] > p.tb-title:last-child { margin-bottom: 0; }
 /* 줄간격 등으로 감싼 요소(두 겹까지) 안의 처음·마지막 제목도 같게(#439) */
 :is([contenteditable] > :first-child, [contenteditable] > :first-child > :first-child) > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
-:is([contenteditable] > :last-child, [contenteditable] > :last-child > :last-child) > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0.12em; }
-/* 나눔명조가 줄 자체에 걸리면 글자가 줄 상자 위쪽에 앉으므로 보정 방향을 바꾼다(#461). */
-[contenteditable] :is(h1, h2, h3, h4, p.tb-title)[style*="Nanum Myeongjo"]:last-child,
-[contenteditable] :is(li, span, div)[style*="Nanum Myeongjo"] > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0 !important; }
-[contenteditable] :is(h1, h2, h3, h4, p.tb-title)[style*="Nanum Myeongjo"]:first-child,
-[contenteditable] :is(li, span, div)[style*="Nanum Myeongjo"] > :is(h1, h2, h3, h4, p.tb-title):first-child { margin-top: 0.16em !important; }
+:is([contenteditable] > :last-child, [contenteditable] > :last-child > :last-child) > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0; }
+/* 제목 글자를 줄 상자(선택 표시·커서) 가운데에 두는 폭 0 기둥(#465). 여백으로 맞추면 글자는 가운데여도 선택 표시가 치우친다.
+   기본 글꼴은 글자 영역(1.44em)이 줄 상자보다 커서 선택 표시가 위로 넘치므로 그 크기까지 늘린다. 나눔명조는 span 이면 아래, 줄에 걸리면 위만 늘린다. 줄 끝이 <br> 이면 빈 줄이 생기므로 제외 */
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title, :is(h1, h2, h3, h4, p.tb-title) li):not(:has(br:last-child, ul, ol, div, p, h1, h2, h3, h4))::after { content: ''; display: inline-block; width: 0; height: 1.54em; vertical-align: -0.395em; }
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title, :is(h1, h2, h3, h4, p.tb-title) li):has(span[style*="Nanum Myeongjo"]):not(:has(br:last-child, ul, ol, div, p, h1, h2, h3, h4))::after { height: 0; vertical-align: -0.37em; }
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title, :is(h1, h2, h3, h4, p.tb-title) li)[style*="Nanum Myeongjo"]:not(:has(br:last-child, ul, ol, div, p, h1, h2, h3, h4))::after,
+[contenteditable] :is(li, span, div)[style*="Nanum Myeongjo"] > :is(h1, h2, h3, h4, p.tb-title):not(:has(br:last-child, ul, ol, div, p, h1, h2, h3, h4))::after { height: 0; vertical-align: 1.08em; }
 /* 글자 없는 제목은 커서만 보이므로 같은 보정을 위·아래로 나눈다(#456) */
-[contenteditable] :is(h1, h2, h3, h4, p.tb-title):only-child:has(> br:only-child):not(:is(h1, h2, h3, h4, p, li) *) { margin-top: 0.06em !important; margin-bottom: 0.06em !important; }
+[contenteditable] :is(h1, h2, h3, h4, p.tb-title):only-child:has(> br:only-child):not(:is(h1, h2, h3, h4, p) *) { margin-top: 0.12em !important; margin-bottom: 0.12em !important; }
 [contenteditable="true"] span[style*="font-family"]:not(:has(:is(br, div, p, li, ul, ol, blockquote, h1, h2, h3, h4))) { line-height: 0; }
 [contenteditable="true"][style*="Nanum Myeongjo"],
 [contenteditable="true"] [style*="Nanum Myeongjo"] {
@@ -4254,7 +4255,7 @@ li:has(> h4:first-child)::marker, li:has(> h4:first-child)::before { font-size: 
 [contenteditable] li:has(> :is(h1, h2, h3, h4, p.tb-title):first-child) { line-height: 1; }
 [contenteditable] li:has(> :is(h1, h2, h3, h4, p.tb-title):first-child) > :not(h1, h2, h3, h4, p.tb-title) { line-height: 1.4; }
 /* 항목 안의 제목은 글꼴 span 등으로 깊이 감싸여 있어도 여백을 두지 않는다(#462) */
-[contenteditable] li :is(h1, h2, h3, h4, p.tb-title) { margin-top: 0; margin-bottom: 0.12em; }
+[contenteditable] li :is(h1, h2, h3, h4, p.tb-title) { margin-top: 0; margin-bottom: 0; }
 [contenteditable] :is(h1, h2, h3, h4, p.tb-title) :is(h1, h2, h3, h4, p.tb-title) { margin-top: 0 !important; margin-bottom: 0 !important; }
 [contenteditable] ul { list-style-type: disc; }
 [contenteditable] ol { list-style-type: decimal; }
