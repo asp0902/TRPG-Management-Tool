@@ -9,3 +9,4 @@ assert.ok(html.includes("const TB_INDENT_UNIT = '" + String.fromCharCode(92) + "
 assert.equal(html.split('const indentUnit = TB_INDENT_UNIT;').length, 3);
 assert.match(html, /\(level - top\) \* 10/);
 console.log('bullet follow indent checks: OK');
+assert.match(html, /function rowsBefore\(limit\)[\s\S]*?rows\[0\]\.at < limit/, '목차 제목은 본문 순서대로 블록 링크 항목 사이에');

@@ -1,7 +1,7 @@
 const fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8');
 let f = 0; const ok = (c, m) => { if (!c) { f++; console.log('FAIL', m); } else console.log('ok', m); };
-ok(/\[contenteditable\] h1 \{ font-size: 26px; font-weight: 800; color: #111; margin: 0\.9em 0 0\.35em; padding-bottom: 0\.2em; border-bottom: 1px solid #e5e5e5; \}/.test(html), '제목 1 규칙(보기 모드 포함)');
+ok(/\[contenteditable\] h1 \{ font-size: 26px; font-weight: 800; color: #111; margin: 0\.9em 0 0\.35em; \}/.test(html), '제목 1 규칙(보기 모드 포함)');
 ok(/\[contenteditable\] h2 \{ font-size: 21px; font-weight: 700; color: #111; margin: 0\.8em 0 0\.3em; \}/.test(html) && /\[contenteditable\] h3 \{ font-size: 17px; font-weight: 700; color: #222; margin: 0\.6em 0 0\.2em; \}/.test(html), '제목 2·3 규칙');
 ok(/\[contenteditable\] h4 \{ font-size: 16px; font-weight: 400; color: #6b7280; margin: 0\.5em 0 0\.4em; \}/.test(html), '부제목 규칙');
 ok(/p\.tb-title \{ font-size: 30px; font-weight: 400; color: #111; line-height: 1\.3; margin: 0 0 0\.3em; \}/.test(html), '제목 규칙(편집기 밖에서도)');
@@ -17,5 +17,5 @@ const ce = { contains: () => true };
 const at = (tag, cls) => { const fmt = tag && { tagName: tag, classList: { contains: c => c === cls } }; const el = { closest: q => q.startsWith('[') ? ce : fmt };
   return new Function('window', 'Node', src + ';return tbGetCurrentBlockFormat()')({ getSelection: () => ({ rangeCount: 1, getRangeAt: () => ({ startContainer: el }) }) }, { TEXT_NODE: 3 }); };
 ok(at('P') === '' && at(null) === '' && at('P', 'tb-title') === 'title' && at('H4') === 'h4' && at('H2') === 'h2', '예전 p 는 일반 텍스트, 제목·h4 판별');
-ok(html.includes('[contenteditable] > h4:last-child, [contenteditable] > p.tb-title:last-child { margin-bottom: 0.12em; }') && html.includes('[contenteditable] > h1:only-child { padding-bottom: 0; border-bottom: 0; }'), '마지막 요소 아래 여백 0·단독 제목 1 구분선 없음(#429)');
+ok(html.includes('[contenteditable] > h4:last-child, [contenteditable] > p.tb-title:last-child { margin-bottom: 0.12em; }') && !/h1[^{}]*[{][^}]*border-bottom: 1px/.test(html), '마지막 요소 아래 여백 0·단독 제목 1 구분선 없음(#429)');
 process.exit(f ? 1 : 0);
