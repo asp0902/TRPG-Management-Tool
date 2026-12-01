@@ -4238,13 +4238,13 @@ ul:has(> li > h1:first-child) { padding-left: 39px; }
 ul:has(> li > h2:first-child) { padding-left: 31.5px; }
 ul:has(> li > h3:first-child) { padding-left: 25.5px; }
 ul:has(> li > h4:first-child) { padding-left: 24px; }
-/* 글머리 붙은 제목 블록 아래 블록은 제목 글자 시작점에서 시작한다(#444, syncBulletFollowIndent) */
+/* 글머리 블록 아래 블록은 글머리 글자 시작점에서 시작한다(#444·#447, syncBulletFollowIndent) */
 .block.bullet-follow { margin-left: var(--bullet-follow) !important; width: calc(100% - var(--bullet-follow)) !important; }
-li:has(> p.tb-title:first-child)::marker { font-size: 30px; }
-li:has(> h1:first-child)::marker { font-size: 26px; }
-li:has(> h2:first-child)::marker { font-size: 21px; }
-li:has(> h3:first-child)::marker { font-size: 17px; }
-li:has(> h4:first-child)::marker { font-size: 16px; }
+li:has(> p.tb-title:first-child)::marker, li:has(> p.tb-title:first-child)::before { font-size: 30px; color: #111; }
+li:has(> h1:first-child)::marker, li:has(> h1:first-child)::before { font-size: 26px; color: #111; }
+li:has(> h2:first-child)::marker, li:has(> h2:first-child)::before { font-size: 21px; color: #111; }
+li:has(> h3:first-child)::marker, li:has(> h3:first-child)::before { font-size: 17px; color: #222; }
+li:has(> h4:first-child)::marker, li:has(> h4:first-child)::before { font-size: 16px; color: #6b7280; }
 [contenteditable] li > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
 [contenteditable] li > :is(h1, h2, h3, h4, p.tb-title):last-child { margin-bottom: 0.12em; }
 [contenteditable] ul { list-style-type: disc; }
@@ -16693,32 +16693,66 @@ function rbJumpToHeading(index) {
   else { currentRulebookTocId = h.chapterId; }
   setTimeout(() => tocRevealHeading('rb-blocks-container', h), 120);
 }
-// 글머리 붙은 제목 블록 다음 블록들을 제목 글자 시작점에 맞춘다(#444). 다음 제목·구분선 전까지, 화면 표시만 바꾸고 데이터는 그대로.
+// 글머리 블록 다음 블록들을 글머리 글자 시작점에 맞춘다(#444, 모든 글머리 목록 #447). 화면 표시만 바꾸고 데이터는 그대로.
+// base = 글머리 붙은 제목 아래(다음 제목·구분선 전까지), follow = 그 안의 글머리 목록 블록 아래(다음 목록·제목 전까지)
 let _bulletFollowTimer = null;
+function bulletFollowOffset(ce, text) { // 글자가 든 가장 바깥 글머리 항목의 시작점(글머리 목록이 아니면 0)
+  let item = null;
+  for (let el = text?.parentElement; el && el !== ce; el = el.parentElement) if (el.tagName === 'LI' && el.parentElement.tagName === 'UL') item = el;
+  return item ? Math.max(0, Math.round(item.getBoundingClientRect().left - ce.getBoundingClientRect().left)) : 0;
+}
 function syncBulletFollowIndent() {
   _bulletFollowTimer = null;
   const updates = [];
   document.querySelectorAll('#blocks-container, #rb-blocks-container').forEach(container => {
     if (!container.getClientRects().length) return; // 숨은 화면은 보일 때 다시 잰다
-    let offset = 0;
+    const blocks = container.id === 'rb-blocks-container'
+      ? state.rulebooks.find(rb => rb.id === currentRulebookId)?.chapters?.find(c => c.id === currentChapterId)?.blocks : cur()?.blocks;
+    const offById = new Map((blocks || []).map(block => [block.id, block.bulletFollowOff]));
+    let base = 0, follow = 0;
     container.querySelectorAll(':scope > .block').forEach(block => {
+      const off = offById.get(block.dataset.id); // 맞춤 해제(1 = 목록 아래만, 2 = 제목 아래까지): 여기부터 아래로
+      if (off) follow = 0;
+      if (off === 2) base = 0;
       const ce = block.querySelector(':scope > .block-text-ce');
-      const heading = ce?.querySelector('h1,h2,h3,h4,.tb-title');
-      if (heading || block.matches('.block-divider, .block-chapter, .block-intro, .block-ending')) {
-        offset = 0;
+      const texts = [];
+      if (ce) for (let node, walker = document.createTreeWalker(ce, NodeFilter.SHOW_TEXT); (node = walker.nextNode());) if (node.data.trim()) texts.push(node);
+      if (ce?.querySelector('h1,h2,h3,h4,.tb-title') || block.matches('.block-divider, .block-chapter, .block-intro, .block-ending')) {
         updates.push([block, 0]);
-        const text = heading && document.createTreeWalker(ce, NodeFilter.SHOW_TEXT, node => node.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP).nextNode();
-        const item = text?.parentElement.closest('li');
-        if (!item || !ce.contains(item) || !text.parentElement.closest('ul') || !text.parentElement.closest('h1,h2,h3,h4,.tb-title')) return;
-        offset = Math.max(0, Math.round(item.getBoundingClientRect().left - ce.getBoundingClientRect().left));
-      } else updates.push([block, offset]);
+        base = texts[0]?.parentElement.closest('h1,h2,h3,h4,.tb-title') ? bulletFollowOffset(ce, texts[0]) : 0;
+        follow = 0;
+        return;
+      }
+      // 목록에서 나온 줄로 끝나면(빈 줄 포함) 아래 블록은 맞추지 않는다.
+      const list = texts.length && !ce.lastElementChild?.matches('div:not(:has(ul)), p') ? bulletFollowOffset(ce, texts[texts.length - 1]) : 0;
+      const isList = list || (texts.length && bulletFollowOffset(ce, texts[0]));
+      updates.push([block, isList ? base : base + follow, follow]);
+      if (isList) follow = list;
     });
   });
-  updates.forEach(([block, offset]) => {
+  updates.forEach(([block, offset, step]) => {
     block.classList.toggle('bullet-follow', offset > 0);
+    block.dataset.bulletStep = step ? '1' : '2';
     if (offset) block.style.setProperty('--bullet-follow', offset + 'px');
     else block.style.removeProperty('--bullet-follow');
   });
+}
+// 맞춰진 블록을 한 단계 왼쪽으로(목록 아래 → 제목 아래 → 원래 위치). 아래 블록도 같이 풀린다(#447).
+function releaseBulletFollow(id, cid) {
+  const el = document.getElementById(cid)?.querySelector(`:scope > .block.bullet-follow[data-id="${CSS.escape(id)}"]`);
+  const info = el && getBlockArrayInfo(id, cid);
+  if (!info) return false;
+  info.block.bulletFollowOff = Number(el.dataset.bulletStep) || 2;
+  commitBlockTreeChange(`block:${id}:bullet-follow`, info.rootCid, { force: true });
+  syncBulletFollowIndent();
+  return true;
+}
+function restoreBulletFollow(id, cid) {
+  const info = getBlockArrayInfo(id, cid);
+  if (!info) return;
+  delete info.block.bulletFollowOff;
+  commitBlockTreeChange(`block:${id}:bullet-follow`, info.rootCid, { force: true });
+  syncBulletFollowIndent();
 }
 function queueBulletFollowIndent() {
   if (!_bulletFollowTimer) _bulletFollowTimer = setTimeout(syncBulletFollowIndent, 60);
@@ -17610,11 +17644,26 @@ function mkTextBlockEl(b, cid, ctx = {}) {
       if (selForList && selForList.rangeCount > 0) {
         let node = selForList.getRangeAt(0).startContainer;
         if (node && node.nodeType === Node.TEXT_NODE) node = node.parentNode;
-        if (node && ce.contains(node) && node.closest && node.closest('li')) {
-          return;
+        const li = node && ce.contains(node) && node.closest ? node.closest('li') : null;
+        if (li) {
+          // 글 맨 끝 목록의 빈 항목에서 Enter: 목록을 끝내고 아래에 새 블록을 만든다(#447)
+          const list = li.parentElement;
+          if (li.textContent.trim() || li.querySelector('ul,ol,img') || list.tagName !== 'UL' || !li.previousElementSibling || li.nextElementSibling
+            || list.parentElement.closest('ul,ol') || ce.textContent.trim() === '') return;
+          const rest = document.createRange();
+          rest.setStartAfter(list);
+          rest.setEnd(ce, ce.childNodes.length);
+          if (rest.toString().trim() || rest.cloneContents().querySelector('img,hr,li,br')) return;
+          li.remove();
+          const range = document.createRange();
+          range.selectNodeContents(ce);
+          range.collapse(false);
+          selForList.removeAllRanges();
+          selForList.addRange(range);
         }
       }
       e.preventDefault();
+      if (!ce.textContent.trim() && !ce.querySelector('img,hr,ul,ol,table') && releaseBulletFollow(b.id, cid)) return; // 빈 맞춤 블록에서 Enter = 왼쪽으로
       // 커서 이후 내용 분리
       const sel = window.getSelection();
       let afterHtml = '';
@@ -17910,6 +17959,8 @@ function tbBuildBlockCtxMenu(e, id, cid, cssItem = null, extraItems = [], delete
       disabled: !hasClip,
     });
   }
+  if (infoForPaste?.block?.bulletFollowOff) items.push({ icon: '→', label: '글머리 맞춤 다시 적용', action: () => restoreBulletFollow(id, cid) });
+  else if (document.querySelector(`.block.bullet-follow[data-id="${id}"]`)) items.push({ icon: '←', label: '글머리 맞춤 해제', action: () => releaseBulletFollow(id, cid) });
   items.push({ sep: true });
   const rulebookTocItem = rbGetBlockTocCtxItem(id, cid);
   if (rulebookTocItem) {
@@ -32983,6 +33034,8 @@ function tbIndentContentEditable(root, dir) {
   if (!changed) {
     startMarker.remove();
     endMarker.remove();
+    const followBlock = dir < 0 ? root.closest('.block.bullet-follow') : null; // 지울 칸이 없으면 글머리 맞춤을 한 단계 푼다(#447)
+    if (followBlock) releaseBulletFollow(followBlock.dataset.id, followBlock.dataset.cid);
     return;
   }
 
