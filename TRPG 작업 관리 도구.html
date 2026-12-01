@@ -4257,6 +4257,7 @@ li:has(> h4:first-child)::marker, li:has(> h4:first-child)::before { font-size: 
 .toc-item.toc-heading-1, .rb-toc-heading.toc-heading-1 { font-size: 12px; font-weight: 600; }
 .toc-item.toc-heading-2, .rb-toc-heading.toc-heading-2 { font-size: 11.5px; font-weight: 500; }
 .toc-item.toc-heading-3, .rb-toc-heading.toc-heading-3 { font-size: 11px; font-weight: 400; opacity: 0.75; }
+.rb-chapter-item.anchor { font-size: 13px; }
 .rb-chapter-item.sub.anchor-level-2 { font-size: 12.5px; font-weight: 600; }
 .rb-chapter-item.sub.anchor-level-3 { font-size: 12px; font-weight: 400; }
 /* 번호 목록 스타일(#424): 가장 바깥 ol 의 data-tb-num. 편집기 밖(보기·내보내기)에서도 같은 모양이 되도록 [contenteditable] 로 한정하지 않는다.
@@ -6994,9 +6995,17 @@ body.block-pointer-dragging {
 .rb-chapter-add-btn:hover { background: #ebebeb; color: #111; }
 .rb-chapter-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 8px; }
 .rb-chapter-item { display: flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; cursor: pointer; font-size: 14px; font-weight: 700; color: #444; line-height: 1.4; border: none; background: none; text-align: left; width: 100%; font-family: inherit; transition: background 0.1s; }
-.rb-chapter-item.sub { padding-left: 30px; font-size: 13px; color: #666; }
+.rb-chapter-item.sub { padding-left: 30px; color: #666; }
 .rb-chapter-item.anchor .rb-chapter-item-label::before { content: '#'; color: #aaa; margin-right: 5px; font-weight: 700; }
 .rb-chapter-item:hover { background: #f0f0f0; color: #111; }
+/* 챕터는 단계와 관계없이 글자 크기가 같고, 상위 챕터일수록 음영이 어둡다(#454). 블록 링크(#) 항목은 음영 없음 */
+.rb-chapter-item:not(.anchor) { background: #f3f3f3; color: #222; }
+.rb-chapter-item[data-depth="0"]:not(.anchor) { background: #d6d6d6; }
+.rb-chapter-item[data-depth="1"]:not(.anchor) { background: #e3e3e3; }
+.rb-chapter-item[data-depth="2"]:not(.anchor) { background: #ececec; }
+.rb-chapter-item:not(.anchor):hover { filter: brightness(0.95); }
+.rb-chapter-item:not(.anchor):hover .rb-chapter-item-subadd, .rb-chapter-item:not(.anchor):hover .rb-chapter-item-del { color: #777; }
+.rb-chapter-item[data-depth].active:not(.anchor) { background: #b5b5b5; color: #111; }
 .rb-chapter-item.active { background: #d5d5d5; color: #111; font-weight: 700; }
 .rb-chapter-item-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rb-chapter-item-subadd,
@@ -50605,7 +50614,7 @@ function renderRbChapterList() {
       ? '<span class="rb-chapter-item-fold' + (isCollapsed ? ' collapsed' : '') + '" onclick="event.stopPropagation();rbToggleChapterFold(\'' + c.id + '\')" title="' + (isCollapsed ? '펼치기' : '접기') + '">▾</span>'
       : '';
     var subAdd = '<span class="rb-chapter-item-subadd" onclick="event.stopPropagation();rbAddSubChapter(\'' + c.id + '\')" title="하위 챕터 추가">＋</span>';
-    return '<button class="rb-chapter-item' + (isSub ? ' sub' : '') + (c.targetBlockId ? ' anchor' : '') + (level >= 2 ? ' anchor-level-' + level : '') + (isActive ? ' active' : '') + '" style="padding-left:' + padLeft + 'px" draggable="true" data-chapter-id="' + c.id + '" onclick="rbSelectChapter(\'' + c.id + '\')" oncontextmenu="return rbOpenChapterCtxMenu(event,\'' + c.id + '\')">'
+    return '<button class="rb-chapter-item' + (isSub ? ' sub' : '') + (c.targetBlockId ? ' anchor' : '') + (level >= 2 ? ' anchor-level-' + level : '') + (isActive ? ' active' : '') + '" style="padding-left:' + padLeft + 'px" draggable="true" data-depth="' + depth + '" data-chapter-id="' + c.id + '" onclick="rbSelectChapter(\'' + c.id + '\')" oncontextmenu="return rbOpenChapterCtxMenu(event,\'' + c.id + '\')">'
       + '<span class="rb-chapter-item-label" title="' + esc(c.title || '') + '" ondblclick="event.stopPropagation();rbRenameChapterPrompt(\'' + c.id + '\')">' + esc(c.title || '(챕터)') + '</span>'
       + subAdd
       + '<span class="rb-chapter-item-del" onclick="event.stopPropagation();rbDeleteChapter(\'' + c.id + '\')" title="삭제">✕</span>'
