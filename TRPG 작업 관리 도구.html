@@ -7444,6 +7444,8 @@ body.block-pointer-dragging {
 #ds-range-box { position: absolute; display: none; box-sizing: border-box; border: 1px solid #1a73e8; background: rgba(26,115,232,0.12); pointer-events: none; z-index: 27; }
 #ds-active-box { position: absolute; display: none; box-sizing: border-box; border: 2px solid #1a73e8; pointer-events: none; z-index: 28; }
 #ds-range-box.visible, #ds-active-box.visible { display: block; }
+.ds-extra-box { position: absolute; box-sizing: border-box; border: 1px solid #1a73e8; pointer-events: none; z-index: 27; }
+.ds-extra-box.fill { background: rgba(26,115,232,0.12); }
 body.ds-cell-selecting, body.ds-cell-selecting * { user-select: none !important; cursor: cell !important; }
 #ds-fill-handle { position: absolute; width: 10px; height: 10px; background: #1a73e8; border: 1px solid #fff; box-sizing: border-box; border-radius: 50%; cursor: crosshair; z-index: 30; display: none; }
 #ds-fill-handle.visible { display: block; }
@@ -13169,7 +13171,7 @@ function applyDataSheetHistorySnapshot(snapshot, focusTarget) {
     _dsCellEditMode = false;
     _dsSelectedRowIdxs = [];
     _dsSelectedColIds = [];
-    _dsSelectedCellRange = null;
+    _dsSelectedCellRange = null; _dsExtraRanges = [];
     renderDataSheetEditor();
     renderList();
     persist();
@@ -43575,6 +43577,7 @@ let _dsCellEditMode = false;
 let _dsSelectedRowIdxs = [];
 let _dsSelectedColIds = [];
 let _dsSelectedCellRange = null;
+let _dsExtraRanges = []; // Ctrl+클릭·드래그로 더한 떨어진 범위들(#459). 형식은 _dsSelectedCellRange 와 같다
 let _dsCellSelectionDragCtx = null;
 let _dsRowSelectionAnchorIdx = null;
 let _dsColSelectionAnchorId = null;
@@ -43715,7 +43718,7 @@ function openDataSheetEditor(id) {
   _dsCellEditMode = false;
   _dsSelectedRowIdxs = [];
   _dsSelectedColIds = [];
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   _dsRowSelectionAnchorIdx = null;
   _dsColSelectionAnchorId = null;
   ensureDataSheetHistory(id);
@@ -43731,7 +43734,7 @@ function closeDataSheetEditor() {
   _dsCellEditMode = false;
   _dsSelectedRowIdxs = [];
   _dsSelectedColIds = [];
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   _dsRowSelectionAnchorIdx = null;
   _dsColSelectionAnchorId = null;
   removeAppPageTab('datasheet');
@@ -44221,14 +44224,47 @@ function ds_getColumnLabel(ds, colId) {
   var name = (cols[idx].name || '').trim();
   return name ? name + '열' : (idx + 1) + '열';
 }
-function ds_getSelectedCellRangeInfo(ds) {
+function ds_extraRangeInfos(ds) { return _dsExtraRanges.map(function(range) { return ds_getSelectedCellRangeInfo(ds, range); }).filter(Boolean); }
+function ds_withExtraCells(ds, cells) { // 추가 범위의 칸을 중복 없이 더한다
+  var seen = new Set(cells.map(function(c) { return c.rowIdx + ':' + c.colId; })), out = cells.slice();
+  ds_extraRangeInfos(ds).forEach(function(info) {
+    info.rowIdxs.forEach(function(rowIdx) {
+      info.colIds.forEach(function(colId) {
+        var key = rowIdx + ':' + colId;
+        if (!seen.has(key)) { seen.add(key); out.push({ rowIdx: rowIdx, colId: colId, row: ds.rows[rowIdx] }); }
+      });
+    });
+  });
+  return out;
+}
+// Ctrl+클릭: 지금 선택(범위 또는 활성 칸)을 추가 범위로 남기고 누른 칸부터 새 범위를 시작한다. 이미 고른 한 칸이면 선택에서 뺀다(#459)
+function ds_addRangeStart(e, rowIdx, colId) {
+  var ranges = _dsExtraRanges.slice(), current = _dsSelectedCellRange;
+  if (!current && _dsActiveCellRowIdx !== null && _dsActiveCellColId) current = { startRowIdx: _dsActiveCellRowIdx, startColId: _dsActiveCellColId, endRowIdx: _dsActiveCellRowIdx, endColId: _dsActiveCellColId };
+  if (current) ranges.push(current);
+  var same = ranges.findIndex(function(r) { return r.startRowIdx === rowIdx && r.endRowIdx === rowIdx && r.startColId === colId && r.endColId === colId; });
+  if (same >= 0 && ranges.length > 1) {
+    ranges.splice(same, 1);
+    var last = ranges.pop();
+    ds_focusCell(last.startRowIdx, last.startColId, { edit: false });
+    if (last.startRowIdx !== last.endRowIdx || last.startColId !== last.endColId) _dsSelectedCellRange = last;
+  } else {
+    ds_focusCell(rowIdx, colId, { edit: false });
+    ds_beginCellRangeDrag(e, rowIdx, colId);
+  }
+  _dsExtraRanges = ranges;
+  ds_refreshRowSelectionUi();
+  ds_updateFormatToolbarState(findDataSheet(_dsEditId));
+}
+function ds_getSelectedCellRangeInfo(ds, range) {
+  var picked = range || _dsSelectedCellRange;
   ds = ds || findDataSheet(_dsEditId);
-  if (!ds || !_dsSelectedCellRange || !Array.isArray(ds.rows) || !Array.isArray(ds.columns)) return null;
-  var startRowIdx = parseInt(_dsSelectedCellRange.startRowIdx);
-  var endRowIdx = parseInt(_dsSelectedCellRange.endRowIdx);
+  if (!ds || !picked || !Array.isArray(ds.rows) || !Array.isArray(ds.columns)) return null;
+  var startRowIdx = parseInt(picked.startRowIdx);
+  var endRowIdx = parseInt(picked.endRowIdx);
   if (isNaN(startRowIdx) || isNaN(endRowIdx)) return null;
-  var colStart = ds_getColumnIndex(ds, _dsSelectedCellRange.startColId);
-  var colEnd = ds_getColumnIndex(ds, _dsSelectedCellRange.endColId);
+  var colStart = ds_getColumnIndex(ds, picked.startColId);
+  var colEnd = ds_getColumnIndex(ds, picked.endColId);
   if (colStart < 0 || colEnd < 0) return null;
   var rowFrom = Math.min(startRowIdx, endRowIdx);
   var rowTo = Math.max(startRowIdx, endRowIdx);
@@ -44258,15 +44294,18 @@ function ds_getSelectedCellRangeInfo(ds) {
   };
 }
 function ds_isCellRangeSelected(ds, rowIdx, colId) {
-  var info = ds_getSelectedCellRangeInfo(ds);
-  if (!info || !ds_isDataRow(ds.rows && ds.rows[rowIdx])) return false;
+  if (!ds_isDataRow(ds && ds.rows && ds.rows[rowIdx])) return false;
+  if (_dsExtraRanges.length && rowIdx === _dsActiveCellRowIdx && colId === _dsActiveCellColId) return true;
   var colIdx = ds_getColumnIndex(ds, colId);
-  return rowIdx >= info.rowFrom && rowIdx <= info.rowTo && colIdx >= info.colFrom && colIdx <= info.colTo;
+  return [ds_getSelectedCellRangeInfo(ds)].concat(ds_extraRangeInfos(ds)).some(function(info) {
+    return info && rowIdx >= info.rowFrom && rowIdx <= info.rowTo && colIdx >= info.colFrom && colIdx <= info.colTo;
+  });
 }
 function ds_getSelectionStatusText(ds) {
   ds = ds || findDataSheet(_dsEditId);
   if (!ds) return '없음';
   var cellRange = ds_getSelectedCellRangeInfo(ds);
+  if (_dsExtraRanges.length) return ds_getTextAlignTargetCells(ds).length + '칸';
   if (cellRange && cellRange.cellCount > 1) return cellRange.rowCount + '행 × ' + cellRange.colCount + '열';
   if (_dsActiveCellRowIdx !== null && _dsActiveCellColId) {
     return ds_getColumnLabel(ds, _dsActiveCellColId) + ' · ' + ds_rowNumbers(ds.rows)[_dsActiveCellRowIdx] + '행';
@@ -44595,7 +44634,7 @@ function ds_clearRowColumnSelection(options) {
   _dsSelectedColIds = [];
   _dsRowSelectionAnchorIdx = null;
   _dsColSelectionAnchorId = null;
-  if (!options.keepCellRange) _dsSelectedCellRange = null;
+  if (!options.keepCellRange) { _dsSelectedCellRange = null; _dsExtraRanges = []; }
 }
 function ds_getColumnIndex(ds, colId) {
   var cols = ds && Array.isArray(ds.columns) ? ds.columns : [];
@@ -44645,6 +44684,7 @@ function ds_getVerticalAlignTargetRowIdxs(ds) {
   ds = ds || findDataSheet(_dsEditId);
   if (!ds || !Array.isArray(ds.rows)) return [];
   var cellRange = ds_getSelectedCellRangeInfo(ds);
+  if (_dsExtraRanges.length) return ds_uniqueSortedNumbers(ds_getTextAlignTargetCells(ds).map(function(c) { return c.rowIdx; }));
   if (cellRange) return cellRange.rowIdxs.slice();
   if (_dsSelectedRowIdxs.length) {
     return _dsSelectedRowIdxs.filter(function(rowIdx) {
@@ -44666,7 +44706,7 @@ function ds_getTextAlignTargetCells(ds) {
         rangeCells.push({ rowIdx: rowIdx, colId: colId, row: ds.rows[rowIdx] });
       });
     });
-    return rangeCells;
+    return ds_withExtraCells(ds, rangeCells);
   }
   var hasRowSelection = _dsSelectedRowIdxs.length > 0;
   var hasColSelection = _dsSelectedColIds.length > 0;
@@ -44685,7 +44725,7 @@ function ds_getTextAlignTargetCells(ds) {
     return hasRowSelection && !hasColSelection ? cells.concat(rowCells(_dsSelectedRowIdxs)) : cells;
   }
   var activeCtx = ds_getActiveCellContext(ds);
-  if (activeCtx) return [{ rowIdx: activeCtx.rowIdx, colId: activeCtx.colId, row: activeCtx.row }];
+  if (activeCtx) return ds_withExtraCells(ds, [{ rowIdx: activeCtx.rowIdx, colId: activeCtx.colId, row: activeCtx.row }]);
   return _dsActiveRowIdx !== null ? rowCells([_dsActiveRowIdx]) : []; // 메모·카테고리 행이 활성이면 그 행 전체
 }
 function ds_clearSelectedCellValues() {
@@ -44716,6 +44756,13 @@ function ds_getClipboardSelectionMatrix(ds) {
   ds = ds || findDataSheet(_dsEditId);
   if (!ds || !Array.isArray(ds.rows) || !Array.isArray(ds.columns)) return null;
   var cellRange = ds_getSelectedCellRangeInfo(ds);
+  if (_dsExtraRanges.length) { // 떨어진 범위는 같은 열끼리 또는 같은 행끼리일 때만 한 표로 복사할 수 있다
+    var picked = ds_getTextAlignTargetCells(ds), rowSet = ds_uniqueSortedNumbers(picked.map(function(c) { return c.rowIdx; }));
+    var colSet = ds.columns.map(function(c) { return c.id; }).filter(function(id) { return picked.some(function(c) { return c.colId === id; }); });
+    if (picked.length === rowSet.length * colSet.length) return { rowIdxs: rowSet, colIds: colSet };
+    showToast('떨어진 칸은 같은 행이나 같은 열끼리만 복사할 수 있습니다.');
+    return null;
+  }
   if (cellRange) return { rowIdxs: cellRange.rowIdxs.slice(), colIds: cellRange.colIds.slice() };
   var hasRowSelection = _dsSelectedRowIdxs.length > 0;
   var hasColSelection = _dsSelectedColIds.length > 0;
@@ -45130,8 +45177,8 @@ function ds_refreshCellSelectionUi() {
     td.classList.remove('ds-selected-cell');
   });
   var ds = findDataSheet(_dsEditId);
-  var cellRange = ds_getSelectedCellRangeInfo(ds);
-  if (cellRange) {
+  [ds_getSelectedCellRangeInfo(ds)].concat(ds_extraRangeInfos(ds)).forEach(function(cellRange) {
+    if (!cellRange) return;
     cellRange.rowIdxs.forEach(function(rowIdx) {
       cellRange.colIds.forEach(function(colId) {
         var textarea = ds_getCellTextarea(rowIdx, colId);
@@ -45139,7 +45186,7 @@ function ds_refreshCellSelectionUi() {
         if (td) td.classList.add('ds-selected-cell');
       });
     });
-  }
+  });
   var textarea = ds_getActiveCellTextarea();
   if (textarea) {
     var td = textarea.closest('td');
@@ -45360,6 +45407,7 @@ function ds_handleCellMouseDown(e, rowIdx, colId) {
   }
   if (e && e.button === 2 && ds_isCellRangeSelected(findDataSheet(_dsEditId), parseInt(rowIdx), colId)) return; // 셀 범위 안 우클릭: 범위 유지(#384)
   if (isSameEditingCell) { ds_setActiveCell(rowIdx, colId, { keepEdit: true }); ds_beginEditDragWatch(e, rowIdx, colId); }
+  else if (e && e.button === 0 && (e.ctrlKey || e.metaKey) && !e.shiftKey) ds_addRangeStart(e, parseInt(rowIdx, 10), colId);
   else {
     ds_focusCell(rowIdx, colId, { edit: false });
     ds_beginCellRangeDrag(e, rowIdx, colId);
@@ -45412,7 +45460,7 @@ function _dsFillValues(seed, count) {
 }
 function ds_getFillAnchorCell() {
   var ds = findDataSheet(_dsEditId);
-  if (!ds || _dsCellEditMode) return null;
+  if (!ds || _dsCellEditMode || _dsExtraRanges.length) return null; // 떨어진 선택은 채우기 없음
   var info = ds_getSelectedCellRangeInfo(ds);
   if (info) return { rowIdx: info.rowIdxs[info.rowIdxs.length - 1], colId: info.colIds[info.colIds.length - 1], seed: info };
   var ctx = ds_getActiveCellContext(ds);
@@ -45466,6 +45514,34 @@ function ds_positionSelectionBoxes(body) {
   }
   var ctx = ds && ds_getActiveCellContext(ds);
   if (ctx) { var td = tdOf(ctx.rowIdx, ctx.colId); if (td) place(active, td.getBoundingClientRect(), td); }
+  body.querySelectorAll('.ds-extra-box').forEach(function(el) { el.remove(); });
+  if (!ds) return;
+  function extra(cls, a, z) { // 떨어진 범위, 행·열 선택의 바깥 테두리(#459)
+    if (!a || !z) return;
+    var r = a.getBoundingClientRect(), q = z.getBoundingClientRect();
+    if (!r.width || !q.width) return;
+    var el = document.createElement('div');
+    el.className = 'ds-extra-box' + cls;
+    body.appendChild(el);
+    place(el, { left: Math.min(r.left, q.left), top: Math.min(r.top, q.top), right: Math.max(r.right, q.right), bottom: Math.max(r.bottom, q.bottom) }, a, z);
+  }
+  ds_extraRangeInfos(ds).forEach(function(i) { extra(' fill', tdOf(i.rowIdxs[0], i.colIds[0]), tdOf(i.rowIdxs[i.rowIdxs.length - 1], i.colIds[i.colIds.length - 1])); });
+  if (!_dsSelectedRowIdxs.length && !_dsSelectedColIds.length) return;
+  var visible = ds_visibleRows(ds), cols = ds.columns.filter(function(c) { return !c.hidden; }).map(function(c) { return c.id; });
+  var rows = ds.rows.map(function(row, i) { return i; }).filter(function(i) { return visible[i] && !ds.rows[i].hidden; });
+  if (!cols.length || !rows.length) return;
+  var cellAt = function(i, colId) {
+    var tr = body.querySelector('tbody tr[data-row-idx="' + i + '"]');
+    return tr && (tdOf(i, colId) || tr.querySelector('td:not(.ds-row-num)')); // 카테고리·메모 행은 한 칸
+  };
+  function runs(list, picked) { // 이웃한 것끼리 묶음
+    var out = [], run = null;
+    list.forEach(function(v) { if (picked.indexOf(v) < 0) run = null; else if (run) run[1] = v; else out.push(run = [v, v]); });
+    return out;
+  }
+  var all = ds_isAllSelected(ds), firstCol = cols[0], lastCol = cols[cols.length - 1], firstRow = rows[0], lastRow = rows[rows.length - 1];
+  (all ? [[firstRow, lastRow]] : runs(rows, _dsSelectedRowIdxs)).forEach(function(run) { extra('', cellAt(run[0], firstCol), cellAt(run[1], lastCol)); });
+  (all ? [] : runs(cols, _dsSelectedColIds)).forEach(function(run) { extra('', body.querySelector('thead th[data-col-id="' + CSS.escape(run[0]) + '"]'), cellAt(lastRow, run[1])); });
 }
 function ds_positionFillHandle() {
   var body = document.getElementById('ds-editor-body');
@@ -45974,7 +46050,7 @@ function ds_handleSelectAllCornerMouseDown(e) {
   _dsSelectedColIds = (ds.columns || []).map(function(c) { return c.id; });
   _dsRowSelectionAnchorIdx = _dsSelectedRowIdxs[0] ?? null;
   _dsColSelectionAnchorId = _dsSelectedColIds[0] || null;
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   _dsActiveRowIdx = _dsSelectedRowIdxs[0] ?? null;
   _dsActiveCellRowIdx = null;
   _dsActiveCellColId = null;
@@ -47093,7 +47169,8 @@ function ds_toggleChecks(rowIdx, colId) { // Space: 선택한 칸(범위)의 체
   var ds = findDataSheet(_dsEditId);
   if (!ds) return false;
   var info = ds_getSelectedCellRangeInfo(ds), cells = [];
-  if (info && info.cellCount > 1) info.rowIdxs.forEach(function(ri) { info.colIds.forEach(function(ci) { cells.push([ri, ci]); }); });
+  if (_dsExtraRanges.length) ds_getTextAlignTargetCells(ds).forEach(function(c) { cells.push([c.rowIdx, c.colId]); });
+  else if (info && info.cellCount > 1) info.rowIdxs.forEach(function(ri) { info.colIds.forEach(function(ci) { cells.push([ri, ci]); }); });
   else cells.push([rowIdx, colId]);
   cells = cells.filter(function(c) { var ru = ds_ruleOf(ds.rows[c[0]], c[1]); return ru && ru.t === 'check'; });
   if (!cells.length) return false;
@@ -47294,7 +47371,7 @@ function ds_viewAction(kind, id, newName) { // new / use / close / rename / copy
     if (!name || name === cur.name) return;
     cur.name = ds_viewName(views.filter(function(v) { return v !== cur; }), name);
   }
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   var viewport = ds_captureEditorViewport();
   _dsForceNextHistoryCommit = true; persist(); renderDataSheetEditor(); ds_restoreEditorViewport(viewport);
 }
@@ -47335,7 +47412,7 @@ function ds_unhideAll() { var ds = findDataSheet(_dsEditId); if (!ds) return; ds
 function ds_anyHidden(ds) { return (ds.rows || []).some(function(r) { return r.hidden; }) || (ds.columns || []).some(function(c) { return c.hidden; }); }
 function ds_hiddenRunBefore(arr, i) { var s0 = i; while (s0 > 0 && arr[s0 - 1].hidden) s0--; return s0 < i ? [s0, i - 1] : null; } // i 바로 앞에 이어진 숨김 구간
 function ds_afterHideChange() {
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   var viewport = ds_captureEditorViewport();
   persist(); // 한 번에 저장 → Ctrl+Z 한 번
   renderDataSheetEditor();
@@ -49804,7 +49881,7 @@ function ds_mergeCells(mode) { // 툴바 「셀 병합」: all / horiz / vert / 
   ds_afterMergeChange();
 }
 function ds_afterMergeChange() {
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   var viewport = ds_captureEditorViewport();
   _dsHideFormatMenus();
   persist(); // 한 번에 저장 → Ctrl+Z 한 번
@@ -49859,7 +49936,9 @@ function ds_applyBorder(mode) {
   if (!ds) return;
   var info = ds_getSelectedCellRangeInfo(ds), cells;
   if (info) cells = { rows: info.rowIdxs, cols: info.colIds };
+  else if (_dsExtraRanges.length) cells = { rows: [_dsActiveCellRowIdx], cols: [_dsActiveCellColId] };
   else { var tc = (ds_getTextAlignTargetCells(ds) || []).filter(function(c) { return ds_isDataRow(c.row) && c.colId !== DS_ROW_COL; }); if (!tc.length) return; cells = { rows: Array.from(new Set(tc.map(function(c) { return c.rowIdx; }))).sort(function(a, b) { return a - b; }), cols: Array.from(new Set(tc.map(function(c) { return c.colId; }))) }; }
+  [cells].concat(ds_extraRangeInfos(ds).map(function(x) { return { rows: x.rowIdxs, cols: x.colIds }; })).forEach(function(cells) {
   var R = cells.rows.length, C = cells.cols.length, line = { w: _dsBorderStyle, c: _dsBorderColor }, opp = { t: 'b', b: 't', l: 'r', r: 'l' };
   var cur = function(row, colId) { if (!row.cellStyles) row.cellStyles = {}; return ds_normalizeCellStyle(row.cellStyles[colId]); };
   var put = function(row, colId, side, val) {
@@ -49878,6 +49957,7 @@ function ds_applyBorder(mode) {
         if (nb) put(nb.row, nb.colId, opp[side], mode === 'clear' ? null : line);
       });
     });
+  });
   });
   _dsHideFormatMenus();
   var viewport = ds_captureEditorViewport();
@@ -50051,7 +50131,7 @@ function ds_removeRows(idxs) { // 한 번에 지우고 persist() 도 한 번 →
   _dsActiveRowIdx = _dsActiveRowIdx === null ? null : ds_rowShift(_dsActiveRowIdx, removed);
   _dsSelectedRowIdxs = _dsSelectedRowIdxs.map(function(i) { return ds_rowShift(i, removed); }).filter(function(i) { return i !== null; });
   _dsRowSelectionAnchorIdx = _dsRowSelectionAnchorIdx === null ? null : (ds_rowShift(_dsRowSelectionAnchorIdx, removed) ?? _dsSelectedRowIdxs[0] ?? null);
-  _dsSelectedCellRange = null;
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
   if (_dsActiveCellRowIdx !== null) {
     var ar = ds_rowShift(_dsActiveCellRowIdx, removed);
     _dsActiveCellRowIdx = ar;
@@ -50250,6 +50330,11 @@ function ds_openRowMenu(e, rowIdx, colId) {
   if (!row) return;
   var rangeInfo = ds_getSelectedCellRangeInfo(ds);
   var keepRange = !!(rangeInfo && colId && rangeInfo.cellCount > 1 && rangeInfo.rowIdxs.indexOf(rowIdx) >= 0 && rangeInfo.colIds.indexOf(colId) >= 0); // 여러 칸 범위 안 우클릭: 범위 유지(#384, 한 행 여러 칸도 — 가로 병합 #420)
+  var keepRows = keepRange ? rangeInfo.rowIdxs : null;
+  if (_dsExtraRanges.length) { // 떨어진 선택 안 우클릭: 선택 유지, 행 작업은 선택한 행 전체(#459)
+    keepRange = !!(colId && ds_isCellRangeSelected(ds, rowIdx, colId));
+    keepRows = keepRange ? ds_getVerticalAlignTargetRowIdxs(ds) : null;
+  }
   if (!row.isCategory && colId && !keepRange) {
     ds_setActiveCell(rowIdx, colId);
   } else if (keepRange) {
@@ -50265,9 +50350,9 @@ function ds_openRowMenu(e, rowIdx, colId) {
     ds_handleRowHeaderMouseDown(null, rowIdx);
   }
   var szRows = ds_fitTargetCols(rowIdx, _dsSelectedRowIdxs); // 셀 범위만 있을 때는 이 행만(구글 시트와 같음)
-  var fzSheet = _dsActiveSheet(ds), fzItems = [{ sep: true }, { label: szRows.length > 1 ? '행 ' + szRows.length + '개 숨기기' : '행 숨기기', action: function() { ds_hideRows(szRows); } }].concat(ds_anyHidden(ds) ? [{ label: '모두 숨기기 해제', action: ds_unhideAll }] : []).concat(keepRange && rangeInfo.cellCount > 1 ? [{ label: '범위 정렬…', action: function() { ds_openSortDialog(); } }] : []).concat(colId && ds_isDataRow(row) ? [{ label: '데이터 확인…', action: function() { ds_openValDialog(); } }] : []).concat([{ label: szRows.length > 1 ? '행 ' + szRows.length + '개 크기 조절…' : '이 행 크기 조절…', action: function() { ds_openSizeDialog('row', szRows); } }, { label: '이 행까지 고정', action: function() { ds_setFreeze('rows', rowIdx + 1); } }]);
+  var fzSheet = _dsActiveSheet(ds), fzItems = [{ sep: true }, { label: szRows.length > 1 ? '행 ' + szRows.length + '개 숨기기' : '행 숨기기', action: function() { ds_hideRows(szRows); } }].concat(ds_anyHidden(ds) ? [{ label: '모두 숨기기 해제', action: ds_unhideAll }] : []).concat(keepRange && !_dsExtraRanges.length && rangeInfo.cellCount > 1 ? [{ label: '범위 정렬…', action: function() { ds_openSortDialog(); } }] : []).concat(colId && ds_isDataRow(row) ? [{ label: '데이터 확인…', action: function() { ds_openValDialog(); } }] : []).concat([{ label: szRows.length > 1 ? '행 ' + szRows.length + '개 크기 조절…' : '이 행 크기 조절…', action: function() { ds_openSizeDialog('row', szRows); } }, { label: '이 행까지 고정', action: function() { ds_setFreeze('rows', rowIdx + 1); } }]);
   if (fzSheet && (fzSheet.frozenRows || 0) > 0) fzItems.push({ label: '행 고정 해제', action: function() { ds_setFreeze('rows', 0); } });
-  var delPlan = ds_planRowDelete(rowIdx, _dsSelectedRowIdxs, keepRange ? rangeInfo.rowIdxs : null), delItem = ds_rowDeleteItem(rowIdx, delPlan);
+  var delPlan = ds_planRowDelete(rowIdx, _dsSelectedRowIdxs, keepRows), delItem = ds_rowDeleteItem(rowIdx, delPlan);
   var items;
   if (row.isCategory) {
     items = [
@@ -50316,7 +50401,7 @@ function ds_openRowMenu(e, rowIdx, colId) {
     var inMerge = !!ds_mergeAt(ds, rowIdx, ds_getColumnIndex(ds, colId)), multiSel = !!ds_getSelectedCellRangeInfo(ds);
     if (multiSel || inMerge) fzItems = fzItems.concat([{ sep: true }, { label: '셀 병합 · 모두', disabled: !multiSel, action: function() { ds_mergeCells('all'); } }, { label: '셀 병합 · 가로로', disabled: !multiSel, action: function() { ds_mergeCells('horiz'); } }, { label: '셀 병합 · 세로로', disabled: !multiSel, action: function() { ds_mergeCells('vert'); } }, { label: '병합 해제', action: function() { ds_mergeCells('none'); } }]);
   }
-  var grpRows = keepRange ? rangeInfo.rowIdxs : (_dsSelectedRowIdxs.includes(rowIdx) ? _dsSelectedRowIdxs.slice() : [rowIdx]);
+  var grpRows = keepRange ? keepRows : (_dsSelectedRowIdxs.includes(rowIdx) ? _dsSelectedRowIdxs.slice() : [rowIdx]);
   _dsShowContextMenu(e.clientX, e.clientY, items.concat(fzItems, ds_groupMenuItems('rows', grpRows)));
 }
 function ds_openColumnMenu(e, colId) {
