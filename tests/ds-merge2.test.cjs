@@ -14,7 +14,7 @@ ok(ctx.ds_moveBreaksMerge(m, ids, 4, 0, 'r') === false && ctx.ds_moveBreaksMerge
 const an = { '1:1': { rs: 2, cs: 2 }, '2:3': { rs: 2, cs: 1 } };
 ok(J(ctx.ds_mergeExpand(an, 0, 1, 0, 1)) === '{"r0":0,"r1":2,"c0":0,"c1":2}' && J(ctx.ds_mergeExpand(an, 2, 2, 2, 3)) === '{"r0":1,"r1":3,"c0":1,"c1":3}' && J(ctx.ds_mergeExpand(an, 4, 4, 0, 0)) === '{"r0":4,"r1":4,"c0":0,"c1":0}', '범위 확장(연쇄 포함)');
 ok(ctx.ds_mergeCrossesFreeze(an, 2, 0) && ctx.ds_mergeCrossesFreeze(an, 0, 2) && !ctx.ds_mergeCrossesFreeze(an, 1, 1) && !ctx.ds_mergeCrossesFreeze(an, 4, 0) && !ctx.ds_mergeCrossesFreeze(an, 0, 0), '고정 경계 가로지름 판정');
-ok(/ds_mergeAfterRemove\(fSheet\.merges, removedIds, 'r'\)/.test(html) && /ds_mergeAfterRemove\(fSheet\.merges, \[colId\], 'c'\)/.test(html) && /merges: clipMerges/.test(html) && /label: '병합 해제'/.test(html) && /covered\(ri, colId\)/.test(html), '삽입·삭제·복사·채우기·메뉴 연결');
+ok(/ds_mergeAfterRemove\(fSheet\.merges, removedIds, 'r'\)/.test(html) && /ds_mergeAfterRemove\(fSheet\.merges, removedIds, 'c'\)/.test(html) && /merges: clipMerges/.test(html) && /label: '병합 해제'/.test(html) && /covered\(ri, colId\)/.test(html), '삽입·삭제·복사·채우기·메뉴 연결');
 const render = html.slice(html.indexOf('function _dsRenderFlatTable'), html.indexOf('// ── 열 핸들러'));
 ok(render.indexOf('var mergeVis = ds_visibleRows(ds)') >= 0 && !/fltVis[\s\S]*var flt = ds_activeFilter/.test(render.slice(0, render.indexOf('var flt = ds_activeFilter') + 40)), '렌더에서 표시 여부를 선언 전에 쓰지 않음');
 ok(/if\(event\.target===this\)ds_handleCellMouseDown/.test(html), '병합 칸의 빈 부분을 눌러도 칸 선택');

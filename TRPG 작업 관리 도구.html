@@ -46605,35 +46605,40 @@ function ds_insertColumnAt(colId, after) {
   persist();
   renderDataSheetEditor();
 }
-function ds_removeColumn(colId) {
+function ds_removeColumns(colIds) { // 여러 열을 한 번에(#469). persist() 도 한 번 → Ctrl+Z 한 번에 복원
   var ds = findDataSheet(_dsEditId);
   if (!ds) return;
-  if (ds.columns.length <= 1) { alert('마지막 열은 삭제할 수 없습니다.'); return; }
-  if (!confirm('이 열을 삭제할까요? 모든 행의 해당 열 데이터도 함께 사라집니다.')) return;
-  var _rmIdx = ds.columns.findIndex(function(c) { return c.id === colId; }), refSnap = ds_refSnapshot(ds);
-  if (_rmIdx >= 0) {
-    ds.columns.splice(_rmIdx, 1);
-    var fSheet = _dsActiveSheet(ds);
-    if (fSheet) fSheet.frozenCols = ds_freezeAfterRemove(fSheet.frozenCols || 0, [_rmIdx]);
-    if (fSheet) fSheet.merges = ds_mergeAfterRemove(fSheet.merges, [colId], 'c');
+  var gone = new Set(colIds), removed = [], hiddenCount = 0;
+  ds.columns.forEach(function(c, i) { if (gone.has(c.id)) { removed.push(i); if (c.hidden) hiddenCount++; } });
+  if (!removed.length) return;
+  if (!ds.columns.some(function(c) { return !gone.has(c.id) && !c.hidden; })) { alert('모든 열을 삭제할 수는 없습니다.'); return; }
+  if (!confirm((removed.length > 1 ? '선택한 열 ' + removed.length + '개를 삭제할까요?' : '이 열을 삭제할까요?') + ' 모든 행의 해당 열 데이터도 함께 사라집니다.' + (hiddenCount && removed.length > 1 ? ' (숨긴 열 ' + hiddenCount + '개 포함)' : ''))) return;
+  var viewport = ds_captureEditorViewport(), refSnap = ds_refSnapshot(ds), fSheet = _dsActiveSheet(ds);
+  var removedIds = removed.map(function(i) { return ds.columns[i].id; });
+  for (var k = removed.length - 1; k >= 0; k--) ds.columns.splice(removed[k], 1);
+  if (fSheet) {
+    fSheet.frozenCols = ds_freezeAfterRemove(fSheet.frozenCols || 0, removed);
+    fSheet.merges = ds_mergeAfterRemove(fSheet.merges, removedIds, 'c');
+    [fSheet].concat(fSheet.filterViews || []).forEach(function(h) { if (h.filter && h.filter.cols) removedIds.forEach(function(id) { delete h.filter.cols[id]; }); });
   }
   (ds.rows || []).forEach(function(r) {
-    if (r.cells) delete r.cells[colId];
-    if (r.cellAligns) delete r.cellAligns[colId];
-    if (r.cellRules) delete r.cellRules[colId];
-    if (r.cellNotes) delete r.cellNotes[colId];
-    if (r.cellImg) delete r.cellImg[colId];
+    ['cells', 'cellAligns', 'cellRich', 'cellStyles', 'cellRules', 'cellNotes', 'cellImg'].forEach(function(f) { if (r[f]) removedIds.forEach(function(id) { delete r[f][id]; }); });
   });
   ds_refFollow(ds, refSnap);
-  if (_dsActiveCellColId === colId) {
+  _dsSelectedCellRange = null; _dsExtraRanges = [];
+  if (gone.has(_dsActiveCellColId)) {
     _dsActiveCellRowIdx = null;
     _dsActiveCellColId = null;
     _dsCellEditMode = false;
   }
-  _dsSelectedColIds = _dsSelectedColIds.filter(function(id) { return id !== colId; });
-  if (_dsColSelectionAnchorId === colId) _dsColSelectionAnchorId = _dsSelectedColIds[0] || null;
+  _dsSelectedColIds = _dsSelectedColIds.filter(function(id) { return !gone.has(id); });
+  if (gone.has(_dsColSelectionAnchorId)) _dsColSelectionAnchorId = _dsSelectedColIds[0] || null;
   persist();
   renderDataSheetEditor();
+  ds_restoreEditorViewport(viewport);
+}
+function ds_colDeleteItem(colIds) { // 우클릭 메뉴의 삭제 항목(여러 열이면 「선택한 열 n개 삭제」)
+  return { label: colIds.length > 1 ? '선택한 열 ' + colIds.length + '개 삭제' : '이 열 삭제', danger: true, action: function() { ds_removeColumns(colIds); } };
 }
 function ds_renameColumn(colId, value) {
   var ds = findDataSheet(_dsEditId);
@@ -50523,7 +50528,7 @@ function ds_openRowMenu(e, rowIdx, colId) {
       items.push({ sep: true });
       items.push({ label: '왼쪽에 열 삽입', action: function() { ds_insertColumnAt(colId, false); } });
       items.push({ label: '오른쪽에 열 삽입', action: function() { ds_insertColumnAt(colId, true); } });
-      items.push({ label: '이 열 삭제', danger: true, action: function() { ds_removeColumn(colId); } });
+      items.push(ds_colDeleteItem(keepRange ? Array.from(new Set(ds_getTextAlignTargetCells(ds).map(function(c) { return c.colId; }))) : [colId]));
     }
   }
   if (colId && ds_isDataRow(row)) fzItems = fzItems.concat([{ sep: true }, { label: '선택하여 붙여넣기 · 값만', action: function() { ds_pasteSpecial('values'); } }, { label: '선택하여 붙여넣기 · 서식만', disabled: !_dsInternalClip, action: function() { ds_pasteSpecial('format'); } }, { label: '선택하여 붙여넣기 · 데이터 확인 규칙만', disabled: !_dsInternalClip, action: function() { ds_pasteSpecial('rules'); } }, { label: '선택하여 붙여넣기 · 행/열 바꿈', disabled: !_dsInternalClip, action: function() { ds_pasteSpecial('transpose'); } }]);
@@ -50553,7 +50558,7 @@ function ds_openColumnMenu(e, colId) {
     { label: '시트 정렬 A→Z', action: function() { ds_sortSheet(colId, false); } },
     { label: '시트 정렬 Z→A', action: function() { ds_sortSheet(colId, true); } },
     { sep: true },
-    { label: '이 열 삭제', danger: true, action: function() { ds_removeColumn(colId); } },
+    ds_colDeleteItem(ds_fitTargetCols(colId, _dsSelectedColIds)),
     { sep: true },
     { label: ds_fitTargetCols(colId, _dsSelectedColIds).length > 1 ? '열 ' + ds_fitTargetCols(colId, _dsSelectedColIds).length + '개 크기 조절…' : '이 열 크기 조절…', action: function() { ds_openSizeDialog('col', ds_fitTargetCols(colId, _dsSelectedColIds)); } },
     { label: '이 열까지 고정', action: function() { ds_setFreeze('cols', ds_getColumnIndex(ds, colId) + 1); } },
