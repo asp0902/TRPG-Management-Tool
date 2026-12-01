@@ -16624,6 +16624,7 @@ function tocHeadingsInHtml(html) {
   let m;
   while ((m = re.exec(html))) {
     const tag = m[1].toLowerCase();
+    if (/<(?:h[1-4]\b|p\b[^>]*\btb-title\b)/i.test(m[3])) { re.lastIndex = m.index + m[0].indexOf('>') + 1; continue; } // 제목이 제목을 감싸면 안쪽이 실제 모양(#449)
     if (tag === 'p' && !/\bclass\s*=\s*"[^"]*\btb-title\b/i.test(m[2])) continue;
     const text = m[3].replace(/<(rt|rp)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/<br\b[^>]*>/gi, ' ').replace(/<[^>]*>/g, '')
       .replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, k) => k[0] === '#' ? String.fromCodePoint(Math.min(0x10ffff, parseInt(k.slice(/x/i.test(k[1]) ? 2 : 1), /x/i.test(k[1]) ? 16 : 10) || 32)) : (ent[k.toLowerCase()] ?? all))
@@ -16661,7 +16662,7 @@ function tocFindHeadingEl(containerId, h) {
   if (!top) return null;
   return Array.from(top.querySelectorAll('h1,h2,h3,p.tb-title')).filter(el => {
     const found = tocHeadingsInHtml(el.outerHTML)[0];
-    return found && found.level === h.level && found.text === h.text && !!el.closest('[contenteditable]');
+    return found && !el.querySelector('h1,h2,h3,h4,p.tb-title') && found.level === h.level && found.text === h.text && !!el.closest('[contenteditable]');
   })[h.nth] || null;
 }
 function tocRevealHeading(containerId, h) {
@@ -17541,6 +17542,7 @@ function mkTextBlockEl(b, cid, ctx = {}) {
   ce.dataset.field = 'content';
   ce.spellcheck = false;
   ce.innerHTML = b.content || '';
+  tbRemoveEmptyHeadings(ce);
   if (b.content) { migrateVariations(ce); b.content = ce.innerHTML; }
   tbNormalizeVariationLayout(ce);
   applyTextBlockCssPreview(ce, b.css);
@@ -31409,6 +31411,72 @@ function tbSelectedTextBlocks(root) { // 선택(커서)에 걸친 문단·제목
   if (!root || !range) return [];
   return Array.from(root.querySelectorAll('p,h1,h2,h3,h4')).filter(el => { try { return range.intersectsNode(el); } catch (e) { return false; } });
 }
+// 예전에 겹친 제목은 HTML 로 다시 읽을 때 내용 없는 껍데기(빈 구분선)로 남는다. 글자 없는 줄은 <br> 이 있어 지워지지 않는다.
+function tbRemoveEmptyHeadings(root) {
+  [...root.querySelectorAll('h1,h2,h3,h4,p')].reverse().forEach(el => { if (!el.childNodes.length) el.remove(); });
+}
+// 목록에 단락 스타일 적용(#449). 브라우저 formatBlock 은 목록을 제목으로 겹겹이 감싸 구분선·목차 단계가 쌓이므로 항목 안의 제목을 직접 바꾼다.
+function tbApplyListBlockType(root, range, val) {
+  const items = range ? tbCEBulletTargets(root, range) : [];
+  if (!items.length) return false;
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const blockSelector = 'p,div,h1,h2,h3,h4';
+  const isList = node => node.nodeType === Node.ELEMENT_NODE && node.matches('ul,ol');
+  const retag = el => {
+    const next = document.createElement(val === 'title' ? 'p' : (val || 'div'));
+    [...el.attributes].forEach(attr => next.setAttribute(attr.name, attr.value));
+    next.classList.toggle('tb-title', val === 'title');
+    if (!next.getAttribute('class')) next.removeAttribute('class');
+    next.append(...el.childNodes);
+    el.replaceWith(next);
+    if (val) tbStripInlineFontSize(next);
+    return next;
+  };
+  const wrapOwn = (li, wrapper) => {
+    const own = [...li.childNodes].filter(node => !isList(node));
+    li.prepend(wrapper);
+    wrapper.append(...own);
+  };
+  // 제목이 목록이나 다른 제목을 감싼 형태(안쪽 제목이 실제 모양)를 푼다.
+  for (let wrap; (wrap = [...root.querySelectorAll(TB_BULLET_KEEP_SELECTOR)].findLast(el => el.querySelector('ul,ol,' + TB_BULLET_KEEP_SELECTOR)));) {
+    wrap.querySelectorAll('li').forEach(li => {
+      if (!li.querySelector(':scope > :is(' + TB_BULLET_KEEP_SELECTOR + ')')) wrapOwn(li, wrap.cloneNode(false));
+    });
+    wrap.replaceWith(...wrap.childNodes);
+  }
+  tbRemoveEmptyHeadings(root);
+  const others = [...root.querySelectorAll(blockSelector)].filter(el => {
+    if (el.closest('li') || el.querySelector(blockSelector + ',ul,ol,table')) return false;
+    const content = document.createRange();
+    content.selectNodeContents(el);
+    return tbCEBulletRangeOverlaps(range, content);
+  });
+  items.forEach(li => {
+    const blocks = [...li.children].filter(el => el.matches(blockSelector));
+    if (blocks.length) blocks.forEach(el => {
+      const next = retag(el);
+      if (!val && blocks.length === 1 && !next.attributes.length) next.replaceWith(...next.childNodes);
+    });
+    else if (val) {
+      const wrapper = document.createElement('div');
+      wrapOwn(li, wrapper);
+      retag(wrapper);
+    }
+  });
+  others.forEach(retag);
+  if (startContainer.isConnected && endContainer.isConnected) {
+    const next = document.createRange(), selection = window.getSelection();
+    const clamp = (node, offset) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length);
+    next.setStart(startContainer, clamp(startContainer, startOffset));
+    next.setEnd(endContainer, clamp(endContainer, endOffset));
+    selection.removeAllRanges();
+    selection.addRange(next);
+    savedCERange = next.cloneRange();
+    _savedFormatSel = { ta: root, range: next.cloneRange() };
+    savedFormatTarget = { type: 'ce', ta: root, range: next.cloneRange() };
+  }
+  return true;
+}
 // val: ''(일반 텍스트) · 'title'(제목) · 'h4'(부제목) · 'h1'~'h3'
 function tbBlockType(val) {
   if (isCE()) {
@@ -31416,6 +31484,11 @@ function tbBlockType(val) {
     const ce = lastFocusedTA;
     const selection = window.getSelection();
     const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
+    if (ce && tbApplyListBlockType(ce, range, val)) {
+      ce.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(tbSyncBlockTypeSelect, 0);
+      return;
+    }
     let tag = val === 'title' ? 'p' : val;
     if (!val) { // 제목 태그만 해제한다. 이미 일반 텍스트면 바꾸지 않는다
       const blocks = tbSelectedTextBlocks(ce);
