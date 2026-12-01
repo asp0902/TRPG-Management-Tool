@@ -46,4 +46,53 @@ assert.match(html, /토큰이 저장소에 접근할 수 없습니다/);
 assert.match(html, /if \(!importPayloadHasData\(payload\)\) \{[\s\S]*?throw new Error/, '빈 결과는 적용하지 않아야 합니다.');
 assert.match(html, /if \(!hasGitHubSyncData\(\) && meta\.exists && meta\.size > 0\)/, '빈 로컬이 크기가 작은 조각 목록도 덮어쓰면 안 됩니다.');
 
+const diffCode = html.slice(html.indexOf('const GITHUB_SYNC_LOSS_LABELS'), html.indexOf('function githubSyncPullRisk'));
+const diffContext = {};
+vm.runInNewContext(`${diffCode}; diff = githubSyncDiffSummary;`, diffContext);
+const summary = diffContext.diff({
+  scenarios: [{ id: 'only-local' }, { id: 'both', title: '전' }, { id: 'same', data: { a: 1, b: 2 } }],
+  records: [{ id: 0 }],
+  catalog: [{ id: 'missing-key' }],
+  bookmarks: [{ id: 'non-array' }],
+}, {
+  scenarios: [{ id: 'same', data: { b: 2, a: 1 } }, { id: 'both', title: '후' }, { id: 'only-remote' }],
+  records: [],
+  bookmarks: null,
+});
+assert.equal(summary.text, '시나리오: 이 기기에만 1 · GitHub에만 1 · 내용 다름 1\n기록: 이 기기에만 1');
+assert.equal(summary.hasLoss, true);
+const addition = diffContext.diff({ scenarios: [{ id: 'same' }] }, [{ id: 'same' }, { id: 'new' }]);
+assert.equal(addition.text, '시나리오: GitHub에만 1');
+assert.equal(addition.hasLoss, false);
+assert.equal(diffContext.diff({ scenarios: [] }, {}).text, '');
+const undefinedKeys = { scenarios: [{ id: 'same', extra: undefined, data: { extra: undefined, kept: 1 } }] };
+const omittedKeys = { scenarios: [{ id: 'same', data: { kept: 1 } }] };
+assert.equal(diffContext.diff(undefinedKeys, omittedKeys).text, '');
+assert.equal(diffContext.diff(omittedKeys, undefinedKeys).text, '');
+
+const warningCode = ['GITHUB_SYNC_FAIL_WARN_MS', 'githubSyncWarnLongFailure']
+  .map(name => html.match(new RegExp(`(?:const ${name} = [^;]*;|function ${name}\\([^]*?\\n\\})`))[0]).join('\n');
+const notices = [];
+const warningStorage = new Map();
+const failedAt = '2026-11-28T00:00:00.000Z';
+const day = 24 * 60 * 60 * 1000;
+let now = Date.parse(failedAt) + day - 1;
+const warningContext = {
+  Date: class extends Date {
+    constructor() { super(now); }
+    static now() { return now; }
+  },
+  localStorage: { getItem: key => warningStorage.get(key), setItem: (key, value) => warningStorage.set(key, value) },
+  showToast: message => notices.push(message),
+};
+vm.runInNewContext(warningCode, warningContext);
+const failure = { firstAt: failedAt, message: '테스트 오류' };
+warningContext.githubSyncWarnLongFailure(failure);
+assert.equal(notices.length, 0);
+now++;
+warningContext.githubSyncWarnLongFailure(failure);
+warningContext.githubSyncWarnLongFailure(failure);
+assert.deepEqual(notices, ['동기화(GitHub)가 1일째 실패 중입니다: 테스트 오류']);
+assert.match(html, /setGitHubSyncStatus\(githubSyncFailureText\(fail\), 'error'\)/, '실패 상태에 같은 오류를 중복 표시하지 않아야 합니다.');
+
 console.log('github sync checks: OK');
