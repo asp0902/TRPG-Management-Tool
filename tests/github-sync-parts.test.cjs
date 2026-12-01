@@ -11,7 +11,7 @@ const syncCode = (cut('const GITHUB_SYNC_LAST_CONTENT_KEY', 'const GITHUB_SYNC_L
   + cut('function getGitHubSyncDecision', 'function setGitHubSyncStatus')
   + cut('const GITHUB_SYNC_TIMEOUT_MS', '// 자동 동기화 중 입력 칸')
   + cut('function disconnectGitHubSync', 'async function initGitHubSync'))
-  .replace('16 * 1024 * 1024', '1024').replace('40 * 1024 * 1024', '1536');
+  .replace('16 * 1024 * 1024', '1024').replace('40 * 1024 * 1024', '1536').replace('32 * 1024', '32');
 const latest = 'trpg-tool.latest.json';
 const server = 'https://api.github.com/contents/';
 const savedAt = '2026-11-28T10:20:00.000Z';
@@ -31,7 +31,7 @@ function fixture() {
   const api = { files, puts, putBodies, gets, imported, storage, rawGets: [], confirmations: [], snapshots: [],
     scheduled: 0, activePuts: 0, maxPuts: 0, nextSavedAt: savedAt };
   const context = vm.createContext({
-    Blob, crypto: webcrypto, AbortController, setTimeout: (callback, delay) => setTimeout(callback, delay > 1000 ? delay : 0), clearTimeout,
+    Blob, atob, crypto: webcrypto, AbortController, setTimeout: (callback, delay) => setTimeout(callback, delay > 1000 ? delay : 0), clearTimeout,
     GITHUB_SYNC_BRANCH: 'sync', GITHUB_SYNC_LAST_SHA_KEY: 'sha', GITHUB_SYNC_LAST_AT_KEY: 'at',
     GITHUB_SYNC_REPO: 'test/repo', GITHUB_SYNC_TOKEN_KEY: 'token', GITHUB_SYNC_ENABLED_KEY: 'enabled',
     githubSyncTrace: null, githubSyncRevision: 0, githubSyncDirty: false, githubSyncDirtySince: 0,
@@ -55,9 +55,18 @@ function fixture() {
     fetch: async (url, options) => {
       if (url === 'https://api.github.com/repos/test/repo') return Response.json({});
       assert.ok(url.startsWith(server), `예상하지 못한 픽스처 URL: ${url}`);
-      const name = new URL(url).pathname.replace('/contents/', '');
+      const target = new URL(url);
+      const name = target.pathname.replace('/contents/', '');
       if (options.method !== 'PUT') {
         gets.push(name);
+        if (name === 'sync-blobs') {
+          assert.equal(target.searchParams.get('ref'), 'sync');
+          assert.equal(options.headers.Accept, 'application/vnd.github+json');
+          const entries = Array.from(files).filter(([name]) => name.startsWith('sync-blobs/'))
+            .map(([name, data]) => ({ name: name.split('/')[1], sha: gitSha(data), size: data.length }));
+          const listing = api.blobListing ? api.blobListing(entries) : entries.length ? entries : null;
+          return listing === null ? Response.json({}, { status: 404 }) : Response.json(listing);
+        }
         const data = files.get(name);
         if (!data) return Response.json({}, { status: 404 });
         if (options.headers.Accept === 'application/vnd.github.raw+json') {
@@ -508,4 +517,299 @@ test('부분 삭제는 자동 불러오기를 막지 않고 원격에만 추가�
   assert.deepEqual(plain(api.context.state.scenarios), local);
   assert.deepEqual(api.confirmations, []);
   assert.deepEqual(api.snapshots, []);
+});
+
+const imageBytes = length => Buffer.from(Array.from({ length }, (_, index) => (index * 53 + length) % 256));
+const dataUrl = bytes => 'data:image/png;base64,' + bytes.toString('base64');
+const blobPath = bytes => 'sync-blobs/' + gitSha(bytes);
+const blobManifest = api => JSON.parse(api.files.get(latest));
+const imageState = (...images) => ({
+  savedAt, scenarios: [{ id: 'image', images: images.map(dataUrl) }], records: [], cssMacros: [],
+});
+
+test('v2는 임의 바이트와 패딩 0·1·2개, 한글·이모지 경계, CSS URL을 왕복하고 중복 blob을 한 번만 처리한다', async () => {
+  const api = fixture();
+  const images = [36, 38, 37].map(imageBytes);
+  const prefix = '{"scenarios":[{"id":"image","title":"';
+  const title = 'x'.repeat(1023 - Buffer.byteLength(prefix)) + '😀한글';
+  const data = {
+    savedAt, scenarios: [{ id: 'image', title, image: dataUrl(images[0]) }],
+    cssMacros: [{ id: 'css', code: 'url(' + dataUrl(images[1]) + ') /* 한글 $&😀 */' }],
+    records: [{ id: 'record', notes: '한글 ' + dataUrl(images[2]) + ' 😀', copy: dataUrl(images[0]) }],
+  };
+  let decodes = 0;
+  api.context.atob = run => { decodes++; return atob(run); };
+  const { contentKey } = await api.write(data);
+  const manifest = blobManifest(api);
+  assert.equal(manifest.trpgSyncFormat, 'trpg-tool-split-v2');
+  assert.equal(contentKey, 'v2:' + manifest.size + ':1024:' + manifest.parts.join(''));
+  assert.deepEqual(manifest.blobs, images.map(bytes => ({ sha: gitSha(bytes), size: bytes.length })));
+  assert.equal(decodes, images.length);
+  assert.equal(api.files.get('sync-state/' + manifest.parts[0])[1023], 0xf0);
+  assert.deepEqual(api.puts, [...images.map(blobPath), ...manifest.parts.map(sha => 'sync-state/' + sha), latest]);
+  for (const bytes of images) assert.deepEqual(api.files.get(blobPath(bytes)), bytes);
+  assert.deepEqual(plain(await api.read()), data);
+  assert.deepEqual(api.rawGets.filter(name => name.startsWith('sync-blobs/')), images.map(blobPath));
+});
+
+test('작은 데이터도 v2로 올리고 두 번째 동기화는 새 blob과 본문, 최신 목록만 PUT한다', async () => {
+  const api = fixture();
+  const first = imageBytes(36);
+  const added = imageBytes(37);
+  const replaceState = (...images) => {
+    const { savedAt, ...state } = imageState(...images);
+    api.context.state = state;
+  };
+  replaceState(first);
+  await api.run({ manual: true, forcePush: true });
+  assert.equal(blobManifest(api).trpgSyncFormat, 'trpg-tool-split-v2');
+  assert.ok(buffer(imageState(first)).length < 1024);
+  api.puts.length = 0;
+  api.gets.length = 0;
+  replaceState(first, added);
+  api.context.githubSyncDirty = true;
+  api.nextSavedAt = later;
+  await api.run({ automatic: true });
+  assert.deepEqual(api.puts, [blobPath(added), 'sync-state/' + blobManifest(api).parts[0], latest]);
+  assert.equal(api.gets.filter(name => name === 'sync-blobs').length, 1);
+  assert.ok(!api.gets.includes(blobPath(first)), '목록에서 확인한 blob은 개별 조회 없이 재사용한다');
+  assert.deepEqual(plain(await api.read()), { ...imageState(first, added), savedAt: later });
+});
+
+test('자리표시 충돌은 기존 legacy·v1 바이트를 유지한다', async () => {
+  const api = fixture();
+  const small = imageState(imageBytes(36));
+  small.records.push({ id: 'literal', notes: 'trpg-blob:' + 'a'.repeat(40) });
+  const { sha } = await api.write(small);
+  assert.deepEqual(api.puts, [latest]);
+  assert.deepEqual(api.files.get(latest), buffer(small));
+  assert.deepEqual(plain(await api.read()), small);
+
+  const large = { ...small, futureField: '한글😀'.repeat(300) };
+  api.puts.length = 0;
+  await api.write(large, sha);
+  const { savedAt, ...state } = large;
+  const body = buffer(state);
+  const parts = [];
+  for (let offset = 0; offset < body.length; offset += 1024) {
+    const part = body.subarray(offset, offset + 1024);
+    parts.push(gitSha(part));
+    assert.deepEqual(api.files.get('sync-state/' + parts.at(-1)), part);
+  }
+  assert.deepEqual(api.files.get(latest), buffer({ trpgSyncFormat: 'trpg-tool-split-v1', savedAt, size: body.length, partBytes: 1024, parts }));
+  assert.deepEqual(api.puts, [...parts.map(sha => 'sync-state/' + sha), latest]);
+  assert.deepEqual(plain(await api.read()), large);
+  assert.ok(!api.gets.includes('sync-blobs'));
+});
+
+test('짧거나 비정규인 base64와 크기 한도 초과 run은 유지하고 한도 이하는 분리한다', async () => {
+  const api = fixture();
+  const prefix = 'data:image/png;base64,';
+  const limit = imageBytes(1024);
+  const runs = [
+    'A'.repeat(28), 'A'.repeat(33), 'A'.repeat(36) + 'AB==',
+    'A'.repeat(38) + '===', 'A'.repeat(39) + '=AAAA', imageBytes(1025).toString('base64'),
+  ];
+  const data = imageState(limit);
+  data.scenarios[0].images.unshift(...runs.map(run => prefix + run));
+  await api.write(data);
+  const manifest = blobManifest(api);
+  assert.deepEqual(manifest.blobs, [{ sha: gitSha(limit), size: limit.length }]);
+  const body = Buffer.concat(manifest.parts.map(sha => api.files.get('sync-state/' + sha))).toString();
+  for (const run of runs) assert.ok(body.includes(prefix + run));
+  assert.deepEqual(plain(await api.read()), data);
+});
+
+test('blob 왕복 검증에 실패하면 업로드를 시작하지 않는다', async () => {
+  const api = fixture();
+  api.context.crypto = { subtle: { digest: async () => new Uint8Array(20) } };
+  await assert.rejects(api.write(imageState(imageBytes(36), imageBytes(37))), /왕복 검증/);
+  assert.deepEqual(api.puts, []);
+  assert.equal(api.storage.has(pendingKey), false);
+});
+
+test('잘못된 v2 blob과 자리표시는 앱 상태와 기준 SHA를 바꾸기 전에 거부한다', async t => {
+  const bytes = imageBytes(36);
+  const name = blobPath(bytes);
+  const otherSha = '0'.repeat(40);
+  const editBody = (api, manifest, edit) => {
+    const body = Buffer.from(edit(api.files.get('sync-state/' + manifest.parts[0]).toString()));
+    const sha = gitSha(body);
+    api.files.set('sync-state/' + sha, body);
+    return { ...manifest, size: body.length, parts: [sha] };
+  };
+  const cases = [
+    ['누락 blob', api => api.files.delete(name), /404/, true],
+    ['손상 blob', api => api.files.set(name, Buffer.alloc(bytes.length)), /해시가 맞지/, true],
+    ['크기가 다른 blob', api => api.files.set(name, Buffer.alloc(bytes.length - 1)), /크기 또는 해시/, true],
+    ['빈 목록', (_, m) => { m.blobs = []; }, /blob 목록 형식/, false],
+    ['중복 SHA', (_, m) => { m.blobs.push(m.blobs[0]); }, /blob 목록 형식/, false],
+    ['잘못된 SHA', (_, m) => { m.blobs[0].sha = '../image'; }, /blob 목록 형식/, false],
+    ['크기 0', (_, m) => { m.blobs[0].size = 0; }, /blob 목록 형식/, false],
+    ['소수 크기', (_, m) => { m.blobs[0].size = 1.5; }, /blob 목록 형식/, false],
+    ['크기 한도 초과', (_, m) => { m.blobs[0].size = 1025; }, /blob 목록 형식/, false],
+    ['목록에만 있는 SHA', (_, m) => { m.blobs.push({ sha: otherSha, size: bytes.length }); }, /자리표시와 목록/, false],
+    ['몸체에만 있는 SHA', (api, m) => Object.assign(m, editBody(api, m, body => body.replace(gitSha(bytes), otherSha))), /자리표시와 목록/, false],
+    ['남은 잘못된 자리표시', (api, m) => Object.assign(m, editBody(api, m, body => body.slice(0, -1) + ',"note":"trpg-blob:bad"}')), /풀리지 않은 blob/, true],
+  ];
+  for (const [label, damage, error, readsBlob] of cases) {
+    await t.test(label, async () => {
+      const api = fixture();
+      await api.write(imageState(bytes));
+      api.storage.delete(pendingKey);
+      api.storage.set('sha', otherSha);
+      api.storage.set('at', savedAt);
+      const manifest = blobManifest(api);
+      api.gets.length = 0;
+      damage(api, manifest);
+      api.files.set(latest, buffer(manifest));
+      const state = api.context.state;
+      const before = plain(state);
+      await assert.rejects(api.run({ automatic: true }), error);
+      assert.equal(api.context.state, state);
+      assert.deepEqual(plain(state), before);
+      assert.equal(api.storage.get('sha'), otherSha);
+      assert.deepEqual(api.imported, []);
+      assert.deepEqual(api.gets.filter(path => path.startsWith('sync-blobs/')), readsBlob ? [name] : []);
+    });
+  }
+});
+
+test('두 번째 blob 업로드 실패 시 최신본을 보존하고 재시도에서 첫 blob을 재사용한다', async () => {
+  const api = fixture();
+  const images = [imageBytes(36), imageBytes(37)];
+  const [first, second] = images.map(blobPath);
+  const old = buffer({ savedAt, scenarios: [{ id: 'old' }] });
+  api.files.set(latest, old);
+  api.beforePut = name => name === second ? 503 : undefined;
+  await assert.rejects(api.write(imageState(...images), gitSha(old)), /503/);
+  assert.deepEqual(api.puts, [first, second]);
+  assert.deepEqual(api.files.get(latest), old);
+  assert.equal(api.storage.has(pendingKey), false);
+  api.beforePut = null;
+  api.puts.length = 0;
+  await api.write(imageState(...images), gitSha(old));
+  assert.deepEqual(api.puts, [second, 'sync-state/' + blobManifest(api).parts[0], latest]);
+});
+
+test('blob 폴더 응답이 잘리거나 404·객체여도 개별 메타데이터를 확인한다', async t => {
+  for (const [label, listing] of [['잘림', []], ['404', null], ['객체', {}], ['잘못된 엔트리', 'wrong-size']]) {
+    await t.test(label, async () => {
+      const api = fixture();
+      const bytes = imageBytes(36);
+      const name = blobPath(bytes);
+      api.files.set(name, bytes);
+      api.blobListing = entries => listing === 'wrong-size' ? [{ ...entries[0], size: 1 }] : listing;
+      await api.write(imageState(bytes));
+      assert.deepEqual(api.gets.slice(0, 2), ['sync-blobs', name]);
+      assert.equal(api.gets.filter(name => name === 'sync-blobs').length, 1);
+      assert.deepEqual(api.puts, ['sync-state/' + blobManifest(api).parts[0], latest]);
+    });
+  }
+});
+
+test('blob 업로드 응답의 SHA 또는 크기가 다르면 최신본을 게시하지 않는다', async () => {
+  const bytes = imageBytes(36);
+  for (const content of [{ sha: '0'.repeat(40), size: bytes.length }, { sha: gitSha(bytes), size: 1 }]) {
+    const api = fixture();
+    api.beforePut = () => Response.json({ content });
+    await assert.rejects(api.write(imageState(bytes)), /blob.*확인하지 못했습니다/);
+    assert.deepEqual(api.puts, [blobPath(bytes)]);
+    assert.ok(!api.files.has(latest));
+  }
+});
+
+async function pairV2(api) {
+  const { savedAt, ...state } = imageState(imageBytes(36));
+  api.context.state = state;
+  await api.run({ manual: true, forcePush: true });
+  api.puts.length = 0;
+  api.rawGets.length = 0;
+  assert.match(api.context.getGitHubSyncLastContent(), /^v2:/);
+  return blobManifest(api);
+}
+
+test('v2 지문이 같으면 시각 변경에 조각·blob을 받지 않고 같은 내용의 PUT을 생략한다', async () => {
+  const api = fixture();
+  const manifest = await pairV2(api);
+  const key = api.context.getGitHubSyncLastContent();
+  const changedTime = buffer({ ...manifest, savedAt: later });
+  api.files.set(latest, changedTime);
+  await api.run({ automatic: true });
+  assert.deepEqual(api.rawGets, [latest]);
+  assert.deepEqual(api.puts, []);
+  assert.equal(api.storage.get(contentKey), gitSha(changedTime) + '|' + key);
+  assert.equal(api.storage.get('at'), savedAt);
+
+  api.context.githubSyncDirty = true;
+  api.nextSavedAt = later;
+  await api.run({ automatic: true });
+  await api.run({ manual: true, forcePush: true });
+  assert.deepEqual(api.puts, []);
+  assert.equal(api.context.githubSyncDirty, false);
+  assert.equal(api.storage.get('at'), later);
+  assert.equal(api.storage.has(pendingKey), false);
+});
+
+test('최신본 응답이 끊겨도 다음 동기화가 v2 PENDING 지문을 복구한다', async () => {
+  const api = fixture();
+  await pairV2(api);
+  api.context.state.scenarios[0].images.push(dataUrl(imageBytes(37)));
+  api.context.githubSyncDirty = true;
+  api.nextSavedAt = later;
+  api.beforePut = (name, data) => {
+    if (name !== latest) return;
+    api.files.set(name, data);
+    throw new Error('응답 끊김');
+  };
+  await assert.rejects(api.run({ automatic: true }), /응답 끊김/);
+  const pending = JSON.parse(api.storage.get(pendingKey));
+  assert.match(pending.contentKey, /^v2:/);
+  api.puts.length = 0;
+  api.beforePut = null;
+  await api.run({ automatic: true });
+  assert.equal(api.storage.get(contentKey), pending.sha + '|' + pending.contentKey);
+  assert.equal(api.storage.has(pendingKey), false);
+  assert.equal(api.storage.get('at'), later);
+  assert.equal(api.context.githubSyncDirty, false);
+  assert.deepEqual(api.puts, []);
+  assert.deepEqual(api.rawGets, []);
+});
+
+test('v2에서 구버전으로 바뀌면 깨끗한 로컬도 충돌하고 수동 불러오기·업로드는 가능하다', async t => {
+  for (const format of ['v1', 'legacy']) {
+    await t.test(format, async () => {
+      const api = fixture();
+      await pairV2(api);
+      const oldState = api.context.state;
+      const oldSha = api.storage.get('sha');
+      const other = fixture();
+      const data = format === 'v1' ? largeState() : { savedAt, scenarios: [{ id: 'legacy' }], records: [], cssMacros: [] };
+      const { sha } = await other.write(data);
+      for (const [name, bytes] of other.files) api.files.set(name, bytes);
+      const error = /동기화 충돌:[^\n]*\n구버전 화면에서 올린 데이터일 수 있습니다/;
+      await assert.rejects(api.run(format === 'v1' ? { startup: true } : { automatic: true }), error);
+      assert.equal(api.context.githubSyncDirty, false);
+      assert.equal(api.context.state, oldState);
+      assert.equal(api.storage.get('sha'), oldSha);
+      assert.ok(api.rawGets.includes(latest));
+      if (format === 'v1') assert.ok(api.rawGets.some(name => name.startsWith('sync-state/')));
+      api.rawGets.length = 0;
+      await assert.rejects(api.run({ automatic: true }), error);
+      assert.deepEqual(api.rawGets, []);
+      assert.deepEqual(api.puts, []);
+      await assert.rejects(api.run({ manual: true }), error);
+      assert.equal(api.context.state, oldState);
+
+      if (format === 'v1') {
+        await api.run({ manual: true, forcePull: true });
+        assert.equal(api.storage.get('sha'), sha);
+        assert.deepEqual(plain(api.context.state), data);
+      } else {
+        await api.run({ manual: true, forcePush: true });
+        assert.deepEqual(api.puts, [latest]);
+        assert.deepEqual(plain(await api.read()), { ...oldState, savedAt });
+      }
+    });
+  }
 });

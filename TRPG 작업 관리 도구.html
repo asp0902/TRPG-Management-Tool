@@ -27036,6 +27036,10 @@ const GITHUB_SYNC_TIMEOUT_MS = 60 * 1000;
 const GITHUB_SYNC_API_FILE_BYTES = 16 * 1024 * 1024;
 const GITHUB_SYNC_LEGACY_PART_BYTES = 40 * 1024 * 1024;
 const GITHUB_SYNC_PART_FORMAT = 'trpg-tool-split-v1';
+const GITHUB_SYNC_BLOB_FORMAT = 'trpg-tool-split-v2';
+const GITHUB_SYNC_BLOB_MIN_CHARS = 32 * 1024;
+const GITHUB_SYNC_BLOB_PREFIX = 'trpg-blob:';
+const GITHUB_SYNC_BLOB_REF = /trpg-blob:([a-f0-9]{40})(?![A-Za-z0-9+\/=])/g;
 const GITHUB_SYNC_PENDING_KEY = 'trpg-github-sync-pending';
 let githubSyncWriteTail = Promise.resolve();
 let githubSyncConflict = null;
@@ -27153,18 +27157,29 @@ async function getGitHubSyncRemote(meta, latest) {
   return { ...meta, data, contentKey: githubSyncContentKey(raw) };
 }
 function githubSyncContentKey(manifest) {
-  if (manifest?.trpgSyncFormat !== GITHUB_SYNC_PART_FORMAT || !Array.isArray(manifest.parts)) return '';
+  const format = manifest?.trpgSyncFormat;
+  if ((format !== GITHUB_SYNC_PART_FORMAT && format !== GITHUB_SYNC_BLOB_FORMAT) || !Array.isArray(manifest.parts)) return '';
   const { size, partBytes = GITHUB_SYNC_LEGACY_PART_BYTES, parts } = manifest;
-  return `${size}:${partBytes}:${parts.join('')}`;
+  return `${format === GITHUB_SYNC_BLOB_FORMAT ? 'v2:' : ''}${size}:${partBytes}:${parts.join('')}`;
 }
 function validateGitHubSyncManifest(manifest) {
   const { trpgSyncFormat, savedAt, size, parts, partBytes = GITHUB_SYNC_LEGACY_PART_BYTES } = manifest;
-  if (trpgSyncFormat !== GITHUB_SYNC_PART_FORMAT || typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))
+  if ((trpgSyncFormat !== GITHUB_SYNC_PART_FORMAT && trpgSyncFormat !== GITHUB_SYNC_BLOB_FORMAT)
+    || typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))
     || !Number.isSafeInteger(partBytes) || partBytes <= 0 || partBytes > GITHUB_SYNC_LEGACY_PART_BYTES
     || !Number.isSafeInteger(size) || size <= 0 || !Array.isArray(parts)
     || parts.length !== Math.ceil(size / partBytes)
     || parts.some(sha => typeof sha !== 'string' || !/^[a-f0-9]{40}$/.test(sha))) {
     throw new Error('동기화 조각 목록 형식이 올바르지 않습니다.');
+  }
+  if (trpgSyncFormat === GITHUB_SYNC_BLOB_FORMAT) {
+    const refs = manifest.blobs;
+    if (!Array.isArray(refs) || !refs.length
+      || refs.some(ref => typeof ref?.sha !== 'string' || !/^[a-f0-9]{40}$/.test(ref.sha)
+        || !Number.isSafeInteger(ref.size) || ref.size <= 0 || ref.size > GITHUB_SYNC_API_FILE_BYTES)
+      || new Set(refs.map(ref => ref.sha)).size !== refs.length) {
+      throw new Error('동기화 blob 목록 형식이 올바르지 않습니다.');
+    }
   }
   return partBytes;
 }
@@ -27180,8 +27195,25 @@ async function readGitHubSyncParts(manifest) {
     }
     blobs.push(blob);
   }
+  let text = await new Blob(blobs).text();
+  if (manifest.trpgSyncFormat === GITHUB_SYNC_BLOB_FORMAT) {
+    const refs = new Set(Array.from(text.matchAll(GITHUB_SYNC_BLOB_REF), match => match[1]));
+    if (refs.size !== manifest.blobs.length || manifest.blobs.some(({ sha }) => !refs.has(sha))) {
+      throw new Error('동기화 본문의 blob 자리표시와 목록이 일치하지 않습니다.');
+    }
+    const base64 = new Map();
+    for (const { sha, size } of manifest.blobs) {
+      const blob = await fetchGitHubBlob(`sync-blobs/${sha}`, size);
+      if (blob.size !== size || await githubSyncBlobSha(blob) !== sha) {
+        throw new Error(`동기화 blob ${sha}의 크기 또는 해시가 맞지 않습니다.`);
+      }
+      base64.set(sha, await blobToBase64(blob));
+    }
+    text = text.replace(GITHUB_SYNC_BLOB_REF, (_, sha) => base64.get(sha));
+    if (text.includes(GITHUB_SYNC_BLOB_PREFIX)) throw new Error('동기화 본문에 풀리지 않은 blob 자리표시가 있습니다.');
+  }
   let data;
-  try { data = JSON.parse(await new Blob(blobs).text()); }
+  try { data = JSON.parse(text); }
   catch (err) { throw new Error('동기화 조각의 JSON이 손상되었습니다.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('동기화 조각에 앱 데이터가 없습니다.');
@@ -27210,6 +27242,73 @@ function importPayloadHasData(payload) {
 function githubSyncCountText() {
   return `시나리오 ${state.scenarios.length}개 · 기록 ${state.records.length}개 · CSS 매크로 ${state.cssMacros.length}개`;
 }
+async function extractGitHubSyncBlobs(text) {
+  if (text.includes(GITHUB_SYNC_BLOB_PREFIX)) return { body: text, blobs: [] };
+  const byRun = new Map();
+  const bySha = new Map();
+  const chunks = [];
+  let pos = 0, offset = 0;
+  // 긴 base64를 탐욕 정규식으로 매칭하면 V8의 역추적 한도에 걸릴 수 있다.
+  const endOfRun = /[^A-Za-z0-9+\/]/g;
+  while ((offset = text.indexOf(';base64,', offset)) !== -1) {
+    const start = offset + ';base64,'.length;
+    endOfRun.lastIndex = start;
+    const padding = endOfRun.exec(text)?.index ?? text.length;
+    let end = padding;
+    while (end < padding + 2 && text[end] === '=') end++;
+    offset = end;
+    const length = end - start;
+    if (length < GITHUB_SYNC_BLOB_MIN_CHARS || length % 4 !== 0
+      || length / 4 * 3 - (end - padding) > GITHUB_SYNC_API_FILE_BYTES
+      || (end > padding && /[A-Za-z0-9+\/=]/.test(text[end] || ''))) continue;
+    const run = text.slice(start, end);
+    let sha = byRun.get(run);
+    if (sha === undefined) {
+      const decoded = atob(run);
+      const bytes = new Uint8Array(decoded.length);
+      for (let index = 0; index < bytes.length; index++) bytes[index] = decoded.charCodeAt(index);
+      const blob = new Blob([bytes]);
+      sha = '';
+      if (await blobToBase64(blob) === run) {
+        sha = await githubSyncBlobSha(blob);
+        if (!bySha.has(sha)) bySha.set(sha, { sha, size: blob.size, blob, run });
+      }
+      byRun.set(run, sha);
+    }
+    if (sha) {
+      chunks.push(text.slice(pos, start), GITHUB_SYNC_BLOB_PREFIX + sha);
+      pos = end;
+    }
+  }
+  if (!bySha.size) return { body: text, blobs: [] };
+  chunks.push(text.slice(pos));
+  const body = chunks.join('');
+  // 원문 전체를 다시 만들지 않고 복원될 구간과 원문을 차례로 대조한다.
+  pos = 0;
+  for (const [index, part] of body.split(GITHUB_SYNC_BLOB_REF).entries()) {
+    const segment = index % 2 ? bySha.get(part)?.run : part;
+    if (segment === undefined || !text.startsWith(segment, pos)) throw new Error('동기화 blob 왕복 검증에 실패했습니다.');
+    pos += segment.length;
+  }
+  if (pos !== text.length) throw new Error('동기화 blob 왕복 검증에 실패했습니다.');
+  return { body, blobs: Array.from(bySha.values(), ({ sha, size, blob }) => ({ sha, size, blob })) };
+}
+async function writeGitHubSyncBlobs(blobs) {
+  const url = githubContentsUrl('sync-blobs');
+  const entries = await githubSyncRequest(`${url}?ref=${encodeURIComponent(GITHUB_SYNC_BRANCH)}`, {
+    allow404: true, headers: { Accept: 'application/vnd.github+json' },
+  }, response => response.json());
+  const listed = new Map(Array.isArray(entries) ? entries.map(entry => [entry?.name, entry]) : []);
+  for (const { sha, size, blob } of blobs) {
+    const entry = listed.get(sha);
+    if (entry?.sha === sha && entry.size === size) continue;
+    // GitHub 폴더 목록에서 잘린 파일은 개별 메타데이터로 확인한다.
+    const path = `sync-blobs/${sha}`;
+    const existing = await getGitHubSyncFileMeta(githubContentsUrl(path))
+      || (await putGitHubFile(path, blob, `동기화 blob ${sha.slice(0, 8)}`))?.content;
+    if (existing?.sha !== sha || existing.size !== size) throw new Error(`동기화 blob ${sha}를 확인하지 못했습니다.`);
+  }
+}
 async function writeGitHubSyncParts(blob, savedAt) {
   const parts = [];
   for (let offset = 0; offset < blob.size; offset += GITHUB_SYNC_API_FILE_BYTES) {
@@ -27229,7 +27328,8 @@ async function writeGitHubSyncParts(blob, savedAt) {
 async function putGitHubSyncPayload(payload, sha = '') {
   githubSyncMark('stringify');
   const { savedAt, ...data } = payload;
-  const snapshot = new Blob([JSON.stringify(data)]);
+  const { body: text, blobs } = await extractGitHubSyncBlobs(JSON.stringify(data));
+  const snapshot = new Blob([text]);
   const body = {
     message: `자동 동기화 ${new Date(savedAt).toLocaleString('ko-KR')}`,
     content: '',
@@ -27237,10 +27337,15 @@ async function putGitHubSyncPayload(payload, sha = '') {
   };
   if (sha) body.sha = sha;
   // 시각은 목록에 기록해 같은 내용으로 재시도하면 이미 올라간 조각을 재사용한다.
-  const legacy = new Blob([JSON.stringify({ savedAt }).slice(0, -1), snapshot.size > 2 ? ',' : '', snapshot.slice(1)]);
-  const fits = legacy.size <= GITHUB_SYNC_API_FILE_BYTES;
+  const legacy = blobs.length ? null
+    : new Blob([JSON.stringify({ savedAt }).slice(0, -1), snapshot.size > 2 ? ',' : '', snapshot.slice(1)]);
+  const fits = legacy && legacy.size <= GITHUB_SYNC_API_FILE_BYTES;
   if (!fits) githubSyncMark('upload-parts');
-  const manifest = fits ? null : await writeGitHubSyncParts(snapshot, savedAt);
+  if (blobs.length) await writeGitHubSyncBlobs(blobs);
+  let manifest = fits ? null : await writeGitHubSyncParts(snapshot, savedAt);
+  if (blobs.length) {
+    manifest = { ...manifest, trpgSyncFormat: GITHUB_SYNC_BLOB_FORMAT, blobs: blobs.map(({ sha, size }) => ({ sha, size })) };
+  }
   const latest = manifest ? new Blob([JSON.stringify(manifest)]) : legacy;
   if (latest.size > GITHUB_SYNC_API_FILE_BYTES) throw new Error('GitHub 최신본 요청이 업로드 한도를 초과했습니다.');
   const contentKey = githubSyncContentKey(manifest);
@@ -27386,6 +27491,7 @@ async function runGitHubSync(options = {}) {
   await flushPersist();
   bootMark('gh-sync-start');
   const meta = await getGitHubSyncMeta();
+  const lastContent = getGitHubSyncLastContent();
   recoverGitHubSyncPublication(meta);
   githubSyncMark('download');
   bootMark('gh-meta-done');
@@ -27406,12 +27512,12 @@ async function runGitHubSync(options = {}) {
   const localSavedAt = Date.parse(lastLocalSavedAt || '') || 0;
   const localChanged = githubSyncDirty || localSavedAt > lastSyncAt;
   let remoteChanged = meta.exists && meta.sha !== lastSha;
-  const cached = options.automatic && !options.manual && lastSha && remoteChanged && localChanged && githubSyncConflict?.sha === meta.sha
-    ? githubSyncConflict : null;
+  const lastWasV2 = lastContent.startsWith('v2:');
+  const cached = !options.manual && lastSha && remoteChanged && githubSyncConflict?.sha === meta.sha
+    && ((options.automatic && localChanged) || (lastWasV2 && githubSyncConflict.downgrade)) ? githubSyncConflict : null;
   let remote = null;
   let latest;
   if (!cached && lastSha && remoteChanged && meta.size <= GITHUB_SYNC_API_FILE_BYTES) {
-    const lastContent = getGitHubSyncLastContent();
     if (lastContent) {
       latest = await getGitHubSyncLatest(meta);
       if (githubSyncContentKey(latest.data) === lastContent
@@ -27430,7 +27536,8 @@ async function runGitHubSync(options = {}) {
   githubSyncMark('decide'); // 입력·한글 조합 중에는 화면을 다시 그리지 않도록 입력이 멈춘 뒤에 적용
   // 받는 동안(백그라운드 시작 동기화 포함) 사용자가 편집했을 수 있으니 변경 여부를 다시 본다 — 편집이 있으면 pull 하지 않고 충돌 규칙을 따른다.
   const localChangedNow = localChanged || githubSyncDirty;
-  const decision = getGitHubSyncDecision({
+  const downgrade = lastWasV2 && remoteChanged && (cached ? cached.downgrade : !remote.contentKey.startsWith('v2:'));
+  const decision = downgrade ? 'conflict' : getGitHubSyncDecision({
     remoteExists: meta.exists,
     paired: !!lastSha,
     remoteChanged,
@@ -27444,9 +27551,12 @@ async function runGitHubSync(options = {}) {
     let message = cached?.message;
     if (!cached) {
       const summary = githubSyncDiffSummary(state, remote?.data).text;
-      message = '동기화 충돌: 이 기기와 GitHub가 모두 변경되었습니다. 최신본 불러오기 또는 현재 데이터 업로드를 선택하세요.';
+      message = downgrade && !localChangedNow
+        ? '동기화 충돌: GitHub 최신본의 동기화 형식이 바뀌었습니다. 최신본 불러오기 또는 현재 데이터 업로드를 선택하세요.'
+        : '동기화 충돌: 이 기기와 GitHub가 모두 변경되었습니다. 최신본 불러오기 또는 현재 데이터 업로드를 선택하세요.';
+      if (downgrade) message += '\n구버전 화면에서 올린 데이터일 수 있습니다';
       if (summary) message += '\n' + summary;
-      githubSyncConflict = { sha: meta.sha, message };
+      githubSyncConflict = { sha: meta.sha, message, downgrade };
     }
     throw new Error(message);
   }
