@@ -7156,7 +7156,6 @@ body.block-pointer-dragging {
 .ds-modal-input, .ds-modal-textarea { width: 100%; border: 1px solid #d8d8d8; border-radius: 7px; padding: 8px 10px; font-family: inherit; font-size: 13px; outline: none; box-sizing: border-box; color: #111; background: #fff; }
 .ds-modal-input:focus, .ds-modal-textarea:focus { border-color: #111; }
 .ds-modal-textarea { min-height: 70px; resize: vertical; line-height: 1.55; }
-.ds-modal-parent { font-size: 12px; color: #777; background: #f5f5f5; border-radius: 6px; padding: 7px 10px; }
 .ds-modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .ds-modal-footer button { border: 1px solid #d8d8d8; border-radius: 7px; padding: 7px 16px; font-size: 12px; cursor: pointer; font-family: inherit; background: #fff; color: #444; }
 .ds-modal-footer button:hover { border-color: #999; color: #111; }
@@ -9993,7 +9992,7 @@ select.sh-field-input,
       </div>
       <div class="ds-modal-field">
         <div class="ds-modal-label">소속 룰북</div>
-        <div class="ds-modal-parent" id="ds-modal-parent">—</div>
+        <select class="ds-modal-input" id="ds-modal-parent" aria-label="소속 룰북"></select>
       </div>
       <div class="ds-modal-footer">
         <button class="ds-modal-del" type="button" id="ds-modal-del-btn" style="display:none;" onclick="deleteDataSheetFromModal()">삭제</button>
@@ -43296,8 +43295,12 @@ function openDataSheetModal(id, parentRulebookId) {
     if (delBtn) delBtn.style.display = 'none';
   }
   if (parentEl) {
-    var parent = state.rulebooks.find(function(r) { return r.id === _dsModalParentId; });
-    parentEl.textContent = parent ? (parent.title || '제목 없음') : '—';
+    // 데이터 시트는 코어 룰북 아래에만 표시된다. 소속이 없거나 사라졌으면 그 값을 그대로 둔다.
+    var options = state.rulebooks.filter(function(r) { return !r.parentId || r.id === _dsModalParentId; })
+      .map(function(r) { return '<option value="' + esc(r.id) + '">' + esc(r.title || '제목 없음') + '</option>'; });
+    if (!state.rulebooks.some(function(r) { return r.id === _dsModalParentId; })) options.unshift('<option value="' + esc(_dsModalParentId || '') + '">—</option>');
+    parentEl.innerHTML = options.join('');
+    parentEl.value = _dsModalParentId || '';
   }
   if (backdrop) backdrop.classList.add('open');
   setTimeout(function() { if (titleEl) titleEl.focus(); }, 30);
@@ -43313,6 +43316,7 @@ function saveDataSheetModal() {
   var memoEl = document.getElementById('ds-modal-memo');
   var title = String(titleEl && titleEl.value || '').trim();
   var memo = String(memoEl && memoEl.value || '');
+  var parentId = document.getElementById('ds-modal-parent')?.value || null;
   if (!title) { if (titleEl) titleEl.focus(); return; }
   if (!Array.isArray(state.dataSheets)) state.dataSheets = [];
   if (_dsEditId) {
@@ -43320,6 +43324,7 @@ function saveDataSheetModal() {
     if (!ds) { closeDataSheetModal(); return; }
     ds.title = title;
     ds.memo = memo;
+    ds.parentId = parentId;
     persist();
     closeDataSheetModal();
     if (currentPage === 'datasheet') renderDataSheetEditor();
@@ -43328,7 +43333,7 @@ function saveDataSheetModal() {
     var newDs = normalizeDataSheetEntry({
       title: title,
       memo: memo,
-      parentId: _dsModalParentId || null,
+      parentId: parentId,
     });
     state.dataSheets.push(newDs);
     persist();
