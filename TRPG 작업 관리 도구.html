@@ -33215,6 +33215,43 @@ function tbIndentOrderedListRange(root, range, dir) {
   if (changed) root.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }
+// 제목류가 든 글머리 항목의 들여쓰기(#455): 브라우저 indent 는 제목 안에 blockquote 를 넣어 기호가 움직이지 않으므로 목록 단계를 직접 바꾼다.
+function tbIndentBulletHeading(root, range, dir) {
+  const items = tbCEBulletTargets(root, range).filter(li => li.parentElement.matches('ul'));
+  if (!items.some(li => li.querySelector(':scope > :is(' + TB_BULLET_KEEP_SELECTOR + ')'))) return false;
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  let changed = false;
+  (dir > 0 ? items : items.reverse()).forEach(li => {
+    const list = li.parentElement;
+    if (dir > 0) { // ul > ul > li: 같은 기호로 한 단계 안으로
+      const previous = li.previousElementSibling;
+      const inner = previous?.matches('ul') && previous.dataset.tbBullet === list.dataset.tbBullet ? previous : list.cloneNode(false);
+      if (inner !== previous) li.before(inner);
+      inner.appendChild(li);
+      changed = true;
+      return;
+    }
+    const outer = list.parentElement.closest('ul,ol,li');
+    if (!outer || !root.contains(outer) || outer === root) return;
+    const tail = list.cloneNode(false);
+    while (li.nextSibling) tail.appendChild(li.nextSibling);
+    const anchor = outer.matches('li') ? outer : list;
+    if (tail.children.length) { if (outer.matches('li')) li.appendChild(tail); else list.after(tail); }
+    anchor.after(li);
+    if (!list.children.length) list.remove();
+    changed = true;
+  });
+  if (startContainer.isConnected && endContainer.isConnected) {
+    const next = document.createRange(), selection = window.getSelection();
+    next.setStart(startContainer, startOffset);
+    next.setEnd(endContainer, endOffset);
+    selection.removeAllRanges();
+    selection.addRange(next);
+    savedCERange = next.cloneRange();
+  }
+  if (changed) root.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
 function tbIndent(dir) {
   const selection = window.getSelection();
   const liveRange = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
@@ -33233,6 +33270,7 @@ function tbIndent(dir) {
     const sel = selection;
     if (sel && sel.rangeCount > 0) {
       if (document.queryCommandState('insertUnorderedList')) {
+        if (tbIndentBulletHeading(target, listRange || sel.getRangeAt(0), dir)) return;
         document.execCommand(dir > 0 ? 'indent' : 'outdent', false, null);
         target.dispatchEvent(new Event('input', { bubbles: true }));
         return;
