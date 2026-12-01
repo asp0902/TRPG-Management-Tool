@@ -7007,14 +7007,17 @@ body.block-pointer-dragging {
 .rb-chapter-item.anchor .rb-chapter-item-label::before { content: '#'; color: #aaa; margin-right: 5px; font-weight: 700; }
 .rb-chapter-item:hover { background: #f0f0f0; color: #111; }
 /* 챕터는 단계와 관계없이 글자 크기가 같고, 상위 챕터일수록 음영이 어둡다(#454). 블록 링크(#) 항목은 음영 없음 */
-.rb-chapter-item:not(.anchor) { background: #f3f3f3; color: #222; }
-.rb-chapter-item[data-depth="0"]:not(.anchor) { background: #d6d6d6; }
-.rb-chapter-item[data-depth="1"]:not(.anchor) { background: #e3e3e3; }
-.rb-chapter-item[data-depth="2"]:not(.anchor) { background: #ececec; }
+.rb-chapter-item:not(.anchor) { background: #f2f2f2; color: #222; }
+.rb-chapter-item[data-depth="0"]:not(.anchor) { background: #bdbdbd; color: #111; }
+.rb-chapter-item[data-depth="1"]:not(.anchor) { background: #d3d3d3; }
+.rb-chapter-item[data-depth="2"]:not(.anchor) { background: #e5e5e5; }
 .rb-chapter-item:not(.anchor):hover { filter: brightness(0.95); }
 .rb-chapter-item:not(.anchor):hover .rb-chapter-item-subadd, .rb-chapter-item:not(.anchor):hover .rb-chapter-item-del { color: #777; }
-.rb-chapter-item[data-depth].active:not(.anchor) { background: #b5b5b5; color: #111; }
-.rb-chapter-item.active { background: #d5d5d5; color: #111; font-weight: 700; }
+/* 선택한 챕터도 단계 음영은 그대로, 왼쪽 막대로 표시(#463) */
+.rb-chapter-item[data-depth].active:not(.anchor) { background-image: linear-gradient(#111, #111); background-size: 4px 100%; background-repeat: no-repeat; color: #000; }
+.rb-chapter-item[data-depth].active:not(.anchor) .rb-chapter-item-subadd, .rb-chapter-item[data-depth].active:not(.anchor) .rb-chapter-item-del { color: #444; }
+.rb-chapter-item.active { color: #111; font-weight: 700; }
+.rb-chapter-item.anchor.active { background: #d5d5d5; }
 .rb-chapter-item-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rb-chapter-item-subadd,
 .rb-chapter-item-del { color: #ccc; cursor: pointer; font-size: 10px; border: none; background: none; padding: 2px 4px; border-radius: 3px; flex-shrink: 0; opacity: 0; transition: opacity 0.1s; }
