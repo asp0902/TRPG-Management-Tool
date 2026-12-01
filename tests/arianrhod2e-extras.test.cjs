@@ -49,6 +49,6 @@ ok(F.ar2eMemoLines(tot).join('\n') === '행동치:5 | 이동력:12\n물리방어
 // 내보내기 구조
 const gen = html.slice(html.indexOf('function generateArianrhod2eCocofoliaJSON'), html.indexOf('function countInsaneTrack'));
 ok(!/물방\/마방/.test(gen) && /\{ label: 'HP'/.test(gen) && /\{ label: 'MP'/.test(gen) && /\{ label: '페이트'/.test(gen), 'status 는 HP·MP·페이트만');
-ok(['2D+{정신} 주가 판정', '2D+{재주} 연금술 판정', '2D+{근력} 도약 판정', '2D+{근력} 등반 판정'].every(l => gen.includes("'" + l + "'")), '주가·연금술·도약·등반 판정 명령');
+ok(/ar2eSpecialTotals\(d, _ar2eAbilityMods\(d\)\)\.forEach/.test(gen) && ['주가 판정', '연금술 판정', '도약 판정', '등반 판정'].every(l => code.includes("'" + l + "'")), '주가·연금술·도약·등반 판정 명령');
 ok(/ar2eSkillLine\(sk\)/.test(gen) && /ar2eItemLine\(it\)/.test(gen) && /──소지품──/.test(gen) && /var fateMax = ar2eFateMax\(d\)/.test(gen) && /ar2eMemoLines\(tot\)/.test(gen), '스킬 줄·소지품 줄·페이트·메모가 순수 함수 사용');
 process.exit(f ? 1 : 0);

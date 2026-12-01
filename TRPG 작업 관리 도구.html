@@ -10586,13 +10586,22 @@ const SHEET_TEMPLATES = {
       ]},
       { id: 'classes', label: '클래스', columns: 4, fields: [
         { id: 'race', label: '종족', type: 'text' },
-        { id: 'totalLevel', label: '캐릭터 레벨', type: 'number', tooltip: '캐릭터가 모험자로서 얼마나 강한지를 나타내는 수치입니다.' },
+        { id: 'totalLevel', label: '캐릭터 레벨', type: 'number', tooltip: '캐릭터가 모험자로서 얼마나 강한지를 나타내는 수치입니다. 비워 두면 1 + 세션 기록의 「레벨 업」 체크 수로 계산합니다.' },
         { id: 'mainClass', label: '메인 클래스', type: 'text' },
         { id: 'supportClass', label: '서포트 클래스', type: 'text' },
         { id: 'highClass', label: '상위 클래스', type: 'text' },
         { id: 'fateClass', label: '운명 클래스', type: 'text' },
         { id: 'titleClass', label: '칭호 클래스', type: 'text' },
         { id: 'growthPoint', label: '성장점', type: 'number' },
+      ]},
+      { id: 'growthLog', label: '세션 기록 (성장)', repeatable: true, fields: [
+        { id: 'scenario', label: '시나리오명', type: 'text' },
+        { id: 'growth', label: '성장점', type: 'number' },
+        { id: 'gold', label: '골드', type: 'number' },
+        { id: 'classChange', label: '클래스 체인지', type: 'text' },
+        { id: 'fate', label: '페이트', type: 'number' },
+        { id: 'generalSkill', label: '일반 스킬', type: 'text' },
+        { id: 'levelUp', label: '레벨 업', type: 'checkbox' },
       ]},
       { id: 'abilities', label: '능력치', customType: 'arianrhod2e-abilities', fields: [
         { id: 'str', label: '근력', type: 'number' },
@@ -10623,6 +10632,7 @@ const SHEET_TEMPLATES = {
         { id: 'attackDice', label: '공격력 추가 다이스', type: 'number' },
         { id: 'evasionDice', label: '회피 추가 다이스', type: 'number' },
       ]},
+      { id: 'specialChecks', label: '특수 판정 (자동 계산)', customType: 'arianrhod2e-special', fields: [] },
       { id: 'combat', label: '전투 상태 (보정)', columns: 4, fields: [
         { id: 'phyDef', label: '물리방어 보정', type: 'number' },
         { id: 'magDef', label: '마법방어 보정', type: 'number' },
@@ -53631,6 +53641,22 @@ function _ar2eFindRaceAbilitySheet() {
   return null;
 }
 
+// 내장 표(#471): 데이터 시트에 종족·클래스 표가 없을 때 쓴다. 데이터 시트에 있으면 그 값 우선
+// 종족 = 근력 재주 민첩 지력 감지 정신 행운 / 클래스 = 같은 순서 + 초기HP 초기MP HP상승치 MP상승치
+const AR2E_RACE_TABLE = { 휴린: [9, 9, 8, 8, 8, 8, 9], 엘다난: [7, 8, 8, 10, 7, 10, 7], 네바프: [10, 11, 7, 8, 7, 8, 6], 필보르: [6, 8, 9, 7, 8, 11, 8], 버나: [8, 7, 12, 6, 10, 6, 8], 두앙: [12, 8, 8, 6, 7, 9, 7], 어션: [8, 9, 8, 9, 8, 7, 8] };
+const AR2E_CLASS_TABLE = {
+  워리어: [1, 1, 1, 0, 0, 0, 0, 13, 10, 7, 4], 어콜라이트: [0, 1, 0, 1, 0, 1, 0, 11, 12, 5, 6], 메이지: [0, 0, 0, 1, 1, 1, 0, 10, 13, 4, 7], 시프: [0, 1, 1, 0, 1, 0, 0, 12, 11, 6, 5],
+  건슬링거: [0, 1, 0, 0, 1, 1, 0, 12, 11], 닌자: [0, 1, 1, 1, 0, 0, 0, 10, 13], 댄서: [0, 0, 1, 0, 0, 1, 1, 11, 12], 레인저: [1, 1, 0, 0, 1, 0, 0, 12, 11], 몽크: [1, 0, 1, 0, 0, 1, 0, 12, 11], 바드: [0, 0, 0, 0, 1, 1, 1, 10, 13],
+  사무라이: [1, 1, 0, 0, 0, 1, 0, 12, 11], 서머너: [0, 0, 0, 1, 0, 1, 1, 8, 15], 세이지: [0, 0, 0, 1, 1, 0, 1, 9, 14], 알케미스트: [0, 1, 0, 1, 1, 0, 0, 10, 13], 포어캐스터: [0, 0, 1, 1, 1, 0, 0, 10, 13], 버서커: [1, 1, 0, 0, 1, 0, 0, 13, 10],
+};
+const AR2E_TABLE_KEYS = ['str', 'dex', 'agi', 'int', 'sns', 'spr', 'luc', 'initialHp', 'initialMp', 'hpGrowth', 'mpGrowth'];
+function ar2eBuiltinValues(table, name) { // 이름(공백 무시)으로 내장 표 값 { str: … } (없으면 null)
+  const key = Object.keys(table).find(k => k === String(name == null ? '' : name).replace(/\s/g, ''));
+  if (!key) return null;
+  const out = {};
+  table[key].forEach((v, i) => { out[AR2E_TABLE_KEYS[i]] = v; });
+  return out;
+}
 function _ar2eGetRaceRows() {
   var found = _ar2eFindRaceAbilitySheet();
   if (!found) return [];
@@ -53663,11 +53689,12 @@ function _ar2eGetRaceRecord(raceName) {
   for (var i = 0; i < rows.length; i++) {
     if (_ar2eNormText(rows[i].race) === key) return rows[i];
   }
-  return null;
+  var builtin = ar2eBuiltinValues(AR2E_RACE_TABLE, raceName);
+  return builtin ? { race: raceName, values: builtin, builtin: true } : null;
 }
 
 const _ARIANRHOD2E_MAIN_CLASS_OPTIONS = ['워리어', '어콜라이트', '메이지', '시프'];
-const _ARIANRHOD2E_SUPPORT_CLASS_OPTIONS = ['워리어', '어콜라이트', '메이지', '시프', '건슬링거', '닌자', '댄서', '레인저', '몽크', '바드', '사무라이', '서머너', '세이지', '알케미스트'];
+const _ARIANRHOD2E_SUPPORT_CLASS_OPTIONS = ['워리어', '어콜라이트', '메이지', '시프', '건슬링거', '닌자', '댄서', '레인저', '몽크', '바드', '사무라이', '서머너', '세이지', '알케미스트', '포어캐스터', '버서커'];
 
 function _ar2eResolveClassModifierCols(cols) {
   cols = Array.isArray(cols) ? cols : [];
@@ -53685,6 +53712,8 @@ function _ar2eResolveClassModifierCols(cols) {
   });
   map.initialHp = _ar2eFindColByNames(cols, ['초기 HP', '초기HP', 'HP 초기', 'HP초기', '초기 히트 포인트', '초기히트포인트', 'HP', 'HP수정', 'HP수정치', 'hp'], classCol);
   map.initialMp = _ar2eFindColByNames(cols, ['초기 MP', '초기MP', 'MP 초기', 'MP초기', '초기 멘탈 포인트', '초기멘탈포인트', 'MP', 'MP수정', 'MP수정치', 'mp'], classCol);
+  map.hpGrowth = _ar2eFindColByNames(cols, ['HP상승치', 'HP상승', 'HP성장', 'HP증가'], classCol);
+  map.mpGrowth = _ar2eFindColByNames(cols, ['MP상승치', 'MP상승', 'MP성장', 'MP증가'], classCol);
   return map;
 }
 
@@ -53740,18 +53769,20 @@ function _ar2eGetClassModifierRows() {
     });
     if (found.cols.initialHp) values.initialHp = _ar2eParseNumber(cells[found.cols.initialHp]);
     if (found.cols.initialMp) values.initialMp = _ar2eParseNumber(cells[found.cols.initialMp]);
+    if (found.cols.hpGrowth) values.hpGrowth = _ar2eParseNumber(cells[found.cols.hpGrowth]);
+    if (found.cols.mpGrowth) values.mpGrowth = _ar2eParseNumber(cells[found.cols.mpGrowth]);
     return { className: className, values: values };
   }).filter(Boolean);
 }
 
 function _ar2eGetClassModifierRecord(className) {
-  var key = _ar2eNormText(className);
+  var key = _ar2eNormText(className), builtin = ar2eBuiltinValues(AR2E_CLASS_TABLE, className);
   if (!key) return null;
   var rows = _ar2eGetClassModifierRows();
   for (var i = 0; i < rows.length; i++) {
-    if (_ar2eNormText(rows[i].className) === key) return rows[i];
+    if (_ar2eNormText(rows[i].className) === key) return { className: rows[i].className, values: Object.assign({}, builtin, rows[i].values) };
   }
-  return null;
+  return builtin ? { className: className, values: builtin } : null;
 }
 
 function _ar2eGetSelectedClassModifierRecords(sheetData) {
@@ -53785,6 +53816,7 @@ function _ar2eCalcVitalMax(sheetData, vitalKey) {
   return abilityParts.total
     + (mainClassValue === null ? 0 : mainClassValue)
     + (supportClassValue === null ? 0 : supportClassValue)
+    + (_ar2eGetClassModifierValue(classMods.main, vitalKey === 'mp' ? 'mpGrowth' : 'hpGrowth') || 0) * (ar2eLevel(sheetData) - 1) // 레벨 업마다 메인 클래스 상승치(#471)
     + _ar2eParseNumber(combat[skillModKey]);
 }
 
@@ -53814,7 +53846,7 @@ function _ar2eClampCreationBonus(baseValue, bonusValue) {
 
 function _ar2eCalcAbilityParts(sectionData, raceRecord, abilityKey, classMods) {
   sectionData = (sectionData && typeof sectionData === 'object' && !Array.isArray(sectionData)) ? sectionData : {};
-  var hasRaceBase = !!(raceRecord && raceRecord.values && raceRecord.values[abilityKey] !== undefined);
+  var hasRaceBase = !!(raceRecord && raceRecord.values && raceRecord.values[abilityKey] !== undefined) && !(raceRecord.builtin && String(getArianrhod2eAbilityValue(sectionData, abilityKey, 'base')).trim() !== ''); // 내장 표는 직접 입력한 기본치를 덮지 않음(#471)
   var base = hasRaceBase ? _ar2eParseNumber(raceRecord.values[abilityKey]) : _ar2eParseNumber(getArianrhod2eAbilityValue(sectionData, abilityKey, 'base'));
   var baseBonus = _ar2eClampCreationBonus(base, getArianrhod2eAbilityValue(sectionData, abilityKey, 'baseBonus'));
   var plus = _ar2eParseNumber(getArianrhod2eAbilityValue(sectionData, abilityKey, 'plus'));
@@ -53862,9 +53894,10 @@ function renderArianrhod2eRaceField(chId, sheetId, value) {
       }).join('');
     return '<div class="sh-field">' + labelHtml + '<select class="sh-field-input" onchange="' + esc(handler) + '">' + opts + '</select></div>';
   }
-  var inputHandler = 'saveSheetField(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',"classes","race",this.value)';
+  var listId = 'ar2e-race-list-' + sheetId;
   return '<div class="sh-field">' + labelHtml
-    + '<input class="sh-field-input" type="text" value="' + esc(String(value == null ? '' : value)) + '" oninput="' + esc(inputHandler) + '" title="아리안로드RPG 2E 종족 데이터 시트의 능력 기본치표 탭을 찾으면 드롭다운으로 표시됩니다.">'
+    + '<input class="sh-field-input" type="text" value="' + esc(String(value == null ? '' : value)) + '" list="' + esc(listId) + '" onchange="' + esc(handler) + '" title="아리안로드RPG 2E 종족 데이터 시트의 능력 기본치표 탭을 찾으면 드롭다운으로 표시됩니다.">'
+    + '<datalist id="' + esc(listId) + '">' + Object.keys(AR2E_RACE_TABLE).map(function(o) { return '<option value="' + esc(o) + '"></option>'; }).join('') + '</datalist>'
     + '</div>';
 }
 
@@ -53912,6 +53945,28 @@ function ar2eCombatTotals(sheetData, mods) {
     initiative: ar2eInt(a.agi) + ar2eInt(a.sns) + ar2eEquipSum(w, 'act') + ar2eInt(c.initiative),
     move: ar2eInt(a.str) + 5 + ar2eEquipSum(w, 'move') + ar2eInt(c.move),
   };
+}
+function ar2eGrowthTotals(sheetData) { // 세션 기록 합계(#471)
+  const out = { growth: 0, gold: 0, fate: 0, levelUps: 0 };
+  (Array.isArray((sheetData || {}).growthLog) ? sheetData.growthLog : []).forEach(row => {
+    if (!row || typeof row !== 'object') return;
+    out.growth += ar2eInt(row.growth); out.gold += ar2eInt(String(row.gold == null ? '' : row.gold).replace(/,/g, '')); out.fate += ar2eInt(row.fate);
+    if (row.levelUp !== undefined && row.levelUp !== null && ar2eIsEquipped({ equipped: row.levelUp })) out.levelUps++;
+  });
+  return out;
+}
+function ar2eLevel(sheetData) { // 직접 입력한 캐릭터 레벨 우선, 비어 있으면 1 + 레벨 업 횟수
+  const v = ((sheetData || {}).classes || {}).totalLevel;
+  return (v === undefined || v === null || String(v).trim() === '') ? 1 + ar2eGrowthTotals(sheetData).levelUps : Math.max(1, ar2eInt(v));
+}
+const AR2E_SPECIAL_CHECKS = [['trapSearch', '트랩 탐지', 'sns', '감지'], ['trapDisarm', '트랩 해제', 'dex', '재주'], ['danger', '위험 감지', 'sns', '감지'], ['enemyId', '에너미 식별', 'int', '지력'], ['itemId', '아이템 감정', 'int', '지력'], ['magic', '마술 판정', 'int', '지력'], ['song', '주가 판정', 'spr', '정신'], ['alchemy', '연금술 판정', 'dex', '재주'], ['jump', '도약 판정', 'str', '근력'], ['climb', '등반 판정', 'str', '근력']]
+  .map(c => ({ key: c[0], label: c[1], ability: c[2], abilityLabel: c[3] }));
+function ar2eSpecialTotals(sheetData, mods) { // 특수 판정: 능력 수정치 + 보정, 2D + 추가 다이스(#471)
+  const d = (sheetData || {}).specialChecks || {};
+  return AR2E_SPECIAL_CHECKS.map(c => {
+    const dice = Math.max(0, ar2eInt(d[c.key + 'Dice'])), mod = ar2eInt(d[c.key + 'Mod']);
+    return Object.assign({}, c, { dice: dice, mod: mod, text: ar2eDiceExpr(dice, ar2eInt((mods || {})[c.ability]) + mod), command: (2 + dice) + 'D+{' + c.abilityLabel + '}' + (mod > 0 ? '+' + mod : mod < 0 ? String(mod) : '') + ' ' + c.label });
+  });
 }
 function ar2eDiceExpr(extraDice, bonus) { // 음수는 2D-1 (2D+-1 아님), 0 은 2D
   return (2 + extraDice) + 'D' + (bonus > 0 ? '+' + bonus : bonus < 0 ? String(bonus) : '');
@@ -53980,7 +54035,9 @@ function _ar2eAbilityPartsOf(sheetData, key) {
 function ar2eSummaryTexts(sheetData) { // 화면 요약 문자열·경고 여부
   const d = sheetData || {}, bonus = ar2eBonusTotals(_ARIANRHOD2E_ABILITIES.map(a => _ar2eAbilityPartsOf(d, a.key).baseBonus));
   const sl = ar2eSlTotals(d), carry = ar2eCarryTotals(d, _ar2eAbilityPartsOf(d, 'str').total);
+  const gr = ar2eGrowthTotals(d);
   return {
+    growth: { text: '캐릭터 레벨 ' + ar2eLevel(d) + ' · 성장점 합계 ' + gr.growth + ' · 골드 합계 ' + gr.gold + ' · 페이트 합계 ' + gr.fate + ' · 레벨 업 ' + gr.levelUps + '회', warn: false },
     bonus: { text: '보너스 ' + bonus.total + ' / ' + bonus.max + (bonus.total < bonus.max ? ' (남은 ' + bonus.remain + '점)' : ''), warn: bonus.over },
     sl: { text: 'SL 총합 ' + sl.total + ' / ' + sl.cap, warn: sl.overTotal, overRows: sl.overRows },
     carry: { text: '휴대 중량 ' + carry.carry + ' / ' + carry.limit, warn: carry.overCarry },
@@ -53995,6 +54052,7 @@ function ar2eSummaryHtml(sheetData, secId, chId, sheetId) { // 섹션 위 요약
     const cap = ((sheetData || {}).skillMeta || {}).slCap, handler = 'saveSheetField(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',"skillMeta","slCap",this.value)';
     return '<div class="sh-ar2-summary">' + span('sl') + ' <label class="sh-ar2-cap-label">상한 <input class="sh-ar2-cap" type="number" placeholder="8" value="' + esc(cap == null ? '' : String(cap)) + '" oninput="' + esc(handler) + '" aria-label="SL 상한"></label></div>';
   }
+  if (secId === 'growthLog') return '<div class="sh-ar2-summary">' + span('growth') + '</div>';
   if (secId === 'items') return '<div class="sh-ar2-summary">' + span('carry') + '</div>';
   if (secId === 'weapons') return '<div class="sh-ar2-summary">' + span('weapon') + '</div>';
   return '';
@@ -54009,8 +54067,17 @@ function _ar2eRefreshSummaries(sheetData) {
 function _ar2eRefreshCombatTotals(sheetData) {
   _ar2eRefreshSummaries(sheetData); // 보너스·SL·휴대 중량 요약(#380)
   const t = ar2eCombatTotals(sheetData, _ar2eAbilityMods(sheetData));
+  ar2eSpecialTotals(sheetData, _ar2eAbilityMods(sheetData)).forEach(c => { const el = document.querySelector('[data-ar2e-special="' + c.key + '"]'); if (el) el.value = c.text; });
   const text = { hit: ar2eDiceExpr(t.hitDice, t.hit), attack: ar2eDiceExpr(t.attackDice, t.attack), evasion: ar2eDiceExpr(t.evasionDice, t.evasion), phyDef: t.phyDef, magDef: t.magDef, initiative: t.initiative, move: t.move };
   Object.keys(text).forEach(key => { const el = document.querySelector('[data-ar2e-total="' + key + '"]'); if (el) el.value = String(text[key]); });
+}
+function renderArianrhod2eSpecialSection(sec, sheetData, chId, sheetId) {
+  const data = (sheetData && sheetData.specialChecks) || {};
+  const input = (key, label, min) => '<div class="sh-ar2-vital-field"><div class="sh-ar2-vital-label">' + label + '</div><input class="sh-ar2-vital-input" type="number"' + min + ' value="' + esc(String(data[key] == null ? '' : data[key])) + '" oninput="' + esc('saveSheetField(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',"specialChecks",' + JSON.stringify(key) + ',this.value)') + '" aria-label="' + label + '"></div>';
+  const cards = ar2eSpecialTotals(sheetData, _ar2eAbilityMods(sheetData)).map(c => '<div class="sh-ar2-vital"><div class="sh-ar2-vital-title">' + c.label + ' 【' + c.abilityLabel + '】</div><div class="sh-ar2-vital-fields">'
+    + '<div class="sh-ar2-vital-field"><div class="sh-ar2-vital-label">합계</div><input class="sh-ar2-vital-input" type="text" readonly tabindex="-1" data-ar2e-special="' + c.key + '" value="' + esc(c.text) + '" aria-label="' + c.label + ' 합계"></div>'
+    + input(c.key + 'Dice', '추가 다이스(nD)', ' min="0"') + input(c.key + 'Mod', '보정', '') + '</div></div>').join('');
+  return '<div class="sh-section"><div class="sh-section-hd" title="능력 수정치 + 보정입니다. 추가 다이스와 보정은 스킬·아이템 효과를 적는 칸입니다.">' + esc(sec.label) + '</div><div class="sh-section-body"><div class="sh-ar2-vitals">' + cards + '</div></div></div>';
 }
 function renderArianrhod2eCombatTotalsSection(sec, sectionData, sheetData, chId, sheetId) {
   const t = ar2eCombatTotals(sheetData, _ar2eAbilityMods(sheetData));
@@ -54238,6 +54305,7 @@ function renderCharacterSheet(chId) {
       var sectionData = (sheetData[sec.id] && typeof sheetData[sec.id] === 'object') ? sheetData[sec.id] : {};
       return renderDnd5ePersonalitySection(sec, sectionData, chId, sheetId);
     }
+    if (sec.customType === 'arianrhod2e-special') return renderArianrhod2eSpecialSection(sec, sheetData, chId, sheetId);
     if (sec.customType === 'arianrhod2e-combat-totals') {
       var sectionData = (sheetData[sec.id] && typeof sheetData[sec.id] === 'object') ? sheetData[sec.id] : {};
       return renderArianrhod2eCombatTotalsSection(sec, sectionData, sheetData, chId, sheetId);
@@ -55737,16 +55805,7 @@ function generateArianrhod2eCocofoliaJSON(chId, sheetId) {
   cmd.push('2D+{행운} 행운 판정');
   cmd.push('');
   cmd.push('──특수 판정──');
-  cmd.push('2D+{감지} 트랩 탐지');
-  cmd.push('2D+{재주} 트랩 해제');
-  cmd.push('2D+{감지} 위험 감지');
-  cmd.push('2D+{지력} 에너미 식별');
-  cmd.push('2D+{지력} 아이템 감정');
-  cmd.push('2D+{지력} 마술 판정');
-  cmd.push('2D+{정신} 주가 판정');
-  cmd.push('2D+{재주} 연금술 판정');
-  cmd.push('2D+{근력} 도약 판정');
-  cmd.push('2D+{근력} 등반 판정');
+  ar2eSpecialTotals(d, _ar2eAbilityMods(d)).forEach(function(c) { cmd.push(c.command); }); // 추가 다이스·보정 반영(#471)
   cmd.push('');
   cmd.push('──전투 판정──');
   cmd.push(ar2eDiceExpr(tot.hitDice, tot.hit) + ' 명중 판정');
@@ -58075,9 +58134,10 @@ function saveSheetField(chId, sheetId, sectionId, fieldId, value) {
       if (f && f.syncTarget === 'name') ch.name = value;
     }
   }
+  if (sheet.templateKey === 'arianrhod2e') _ar2eApplyVitalDerivedValues(sheet.data); // 레벨이 바뀌면 최대 HP·MP 도(#471)
   persist();
   if (sheet.templateKey === 'coc7e') refreshCoc7eDerivedUi(chId, sheetId);
-  if (sheet.templateKey === 'arianrhod2e') _ar2eRefreshCombatTotals(sheet.data);
+  if (sheet.templateKey === 'arianrhod2e') _ar2eRefreshVitalMaxInputs(sheet.data);
   if (sheet.templateKey === 'dnd5e' && (sectionId === 'savingThrows' || sectionId === 'skills' || (sectionId === 'basic' && fieldId === 'profBonus'))) {
     refreshDnd5eChecks(chId, sheet);
   }
@@ -58276,8 +58336,9 @@ function saveSheetRepeatCell(chId, sheetId, sectionId, rowIdx, fieldId, value) {
   if (!Array.isArray(sheet.data[sectionId])) sheet.data[sectionId] = [];
   if (!sheet.data[sectionId][rowIdx]) sheet.data[sectionId][rowIdx] = {};
   sheet.data[sectionId][rowIdx][fieldId] = value;
+  if (sheet.templateKey === 'arianrhod2e') _ar2eApplyVitalDerivedValues(sheet.data);
   persist();
-  if (sheet.templateKey === 'arianrhod2e') _ar2eRefreshCombatTotals(sheet.data); // 장비·아이템·스킬 값이 바뀌면 요약 갱신(#380)
+  if (sheet.templateKey === 'arianrhod2e') _ar2eRefreshVitalMaxInputs(sheet.data); // 장비·아이템·스킬 값이 바뀌면 요약 갱신(#380)
   if (sheet.templateKey === 'dnd5e' && sectionId === 'equipment' && (fieldId === 'qty' || fieldId === 'weight')) {
     refreshDnd5eEquipmentWeight(chId, sheet, rowIdx);
   }
