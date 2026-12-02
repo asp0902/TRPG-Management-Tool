@@ -88,6 +88,7 @@ context.exportCharacterSheetHtml = () => called.push('HTML');
 context.copyCharacterSheetAPI = () => called.push('API');
 context.copyInsaneSheetTransfer = () => called.push('시트 API');
 context.exportCharacterForTrpgSite = () => called.push('사이트');
+context.copyCharacterForTrpgSite = () => called.push('사이트 복사');
 vm.runInContext(extract('openCharacterSheetExportMenu'), context);
 context.openCharacterSheetExportMenu({ preventDefault() {}, stopPropagation() {} }, { getBoundingClientRect: () => ({ right: 200, bottom: 100 }) });
 // 코코포리아 하나로 묶고 기본형/사이코로픽션형은 하위 메뉴(#226)
@@ -95,8 +96,9 @@ assert.deepEqual(Array.from(menuItems, item => item.label), ['HTML', '코코포�
 assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, false, false]);
 assert.deepEqual(Array.from(menuItems[1].submenu, item => item.label), ['기본형', '사이코로픽션형']);
 assert.deepEqual(Array.from(menuItems[1].submenu, item => !!item.disabled), [false, false]);
-menuItems[0].action(); menuItems[1].submenu.forEach(item => item.action()); menuItems[2].action();
-assert.deepEqual(called, ['HTML', 'API', '시트 API', '사이트']);
+menuItems[0].action(); menuItems[1].submenu.forEach(item => item.action()); menuItems[2].submenu.forEach(item => item.action());
+assert.deepEqual(Array.from(menuItems[2].submenu, item => item.label), ['복사', '파일로 저장']);
+assert.deepEqual(called, ['HTML', 'API', '시트 API', '사이트 복사', '사이트']);
 context.state.characters[0].sheets[0].templateKey = 'coc7e';
 context.openCharacterSheetExportMenu({ preventDefault() {}, stopPropagation() {} }, { getBoundingClientRect: () => ({ right: 200, bottom: 100 }) });
 assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, false, false]);

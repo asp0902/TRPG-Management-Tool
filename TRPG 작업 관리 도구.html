@@ -52656,7 +52656,10 @@ function openCharacterSheetExportMenu(event, btn) {
       { icon: '<i class="fa-solid fa-code"></i>', label: '기본형', action: function() { copyCharacterSheetAPI(btn); } },
       { icon: '<i class="fa-solid fa-file-export"></i>', label: '사이코로픽션형', disabled: sheet.templateKey !== 'insane', action: function() { copyInsaneSheetTransfer(btn); } },
     ] },
-    { icon: '<i class="fa-solid fa-dice-d20"></i>', label: 'TRPG 사이트', action: function() { exportCharacterForTrpgSite(); } },
+    { icon: '<i class="fa-solid fa-dice-d20"></i>', label: 'TRPG 사이트', submenu: [
+      { icon: '<i class="fa-regular fa-copy"></i>', label: '복사', action: function() { copyCharacterForTrpgSite(); } },
+      { icon: '<i class="fa-solid fa-file-arrow-down"></i>', label: '파일로 저장', action: function() { exportCharacterForTrpgSite(); } },
+    ] },
   ], { rightAlign: true, menuClass: 'compact-submenu' });
 }
 
@@ -52665,6 +52668,13 @@ function openCharacterSheetExportMenu(event, btn) {
 function trpgSiteCharacterPayload(ch, folders) {
   var folder = (folders || []).find(function(f) { return f.id === ch.folderId; });
   return { characters: [ch], characterFolders: folder ? [folder] : [] };
+}
+function copyCharacterForTrpgSite() { // 사이트 「캐릭터 가져오기 → 붙여넣기」도 같은 모양을 받는다
+  var ch = state.characters.find(function(c) { return c.id === _openCharacterSheetId; });
+  if (!ch) return;
+  _copyTextWithFallback(JSON.stringify(trpgSiteCharacterPayload(ch, state.characterFolders))).then(function() {
+    showToast('복사했습니다. TRPG 사이트 방 → 캐릭터 가져오기 → 「붙여넣기」에 붙여넣으세요.');
+  }).catch(function() { alert('복사에 실패했습니다. 「파일로 저장」을 쓰세요.'); });
 }
 function exportCharacterForTrpgSite() {
   var ch = state.characters.find(function(c) { return c.id === _openCharacterSheetId; });
