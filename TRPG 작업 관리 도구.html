@@ -52656,9 +52656,27 @@ function openCharacterSheetExportMenu(event, btn) {
       { icon: '<i class="fa-solid fa-code"></i>', label: '기본형', action: function() { copyCharacterSheetAPI(btn); } },
       { icon: '<i class="fa-solid fa-file-export"></i>', label: '사이코로픽션형', disabled: sheet.templateKey !== 'insane', action: function() { copyInsaneSheetTransfer(btn); } },
     ] },
+    { icon: '<i class="fa-solid fa-dice-d20"></i>', label: 'TRPG 사이트', action: function() { exportCharacterForTrpgSite(); } },
   ], { rightAlign: true, menuClass: 'compact-submenu' });
 }
 
+// 자체 TRPG 사이트(trpg-site)의 「캐릭터 가져오기 → 아델리 파일」은 백업의 characters 배열을 읽는다 → 이 캐릭터 1명만 담은 같은 모양(#474).
+// 시트 전부·이미지(데이터 URI 포함)·폴더 이름이 그대로 들어간다.
+function trpgSiteCharacterPayload(ch, folders) {
+  var folder = (folders || []).find(function(f) { return f.id === ch.folderId; });
+  return { characters: [ch], characterFolders: folder ? [folder] : [] };
+}
+function exportCharacterForTrpgSite() {
+  var ch = state.characters.find(function(c) { return c.id === _openCharacterSheetId; });
+  if (!ch) return;
+  var blob = new Blob([JSON.stringify(trpgSiteCharacterPayload(ch, state.characterFolders))], { type: 'application/json' });
+  var a = document.createElement('a'), url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = (ch.name || '캐릭터').replace(/[\\/:*?"<>|]/g, '_') + '_TRPG사이트.json';
+  a.click();
+  setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+  showToast('저장했습니다. TRPG 사이트 방 → 캐릭터 가져오기 → 「아델리 파일」에서 이 파일을 고르세요.');
+}
 function exportCharacterSheetHtml() {
   const chId = _openCharacterSheetId;
   if (!chId) return;

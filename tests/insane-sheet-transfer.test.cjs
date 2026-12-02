@@ -87,22 +87,29 @@ context.tbShowCtxMenu = (x, y, items) => { menuItems = items; };
 context.exportCharacterSheetHtml = () => called.push('HTML');
 context.copyCharacterSheetAPI = () => called.push('API');
 context.copyInsaneSheetTransfer = () => called.push('시트 API');
+context.exportCharacterForTrpgSite = () => called.push('사이트');
 vm.runInContext(extract('openCharacterSheetExportMenu'), context);
 context.openCharacterSheetExportMenu({ preventDefault() {}, stopPropagation() {} }, { getBoundingClientRect: () => ({ right: 200, bottom: 100 }) });
 // 코코포리아 하나로 묶고 기본형/사이코로픽션형은 하위 메뉴(#226)
-assert.deepEqual(Array.from(menuItems, item => item.label), ['HTML', '코코포리아']);
-assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, false]);
+assert.deepEqual(Array.from(menuItems, item => item.label), ['HTML', '코코포리아', 'TRPG 사이트']);
+assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, false, false]);
 assert.deepEqual(Array.from(menuItems[1].submenu, item => item.label), ['기본형', '사이코로픽션형']);
 assert.deepEqual(Array.from(menuItems[1].submenu, item => !!item.disabled), [false, false]);
-menuItems[0].action(); menuItems[1].submenu.forEach(item => item.action());
-assert.deepEqual(called, ['HTML', 'API', '시트 API']);
+menuItems[0].action(); menuItems[1].submenu.forEach(item => item.action()); menuItems[2].action();
+assert.deepEqual(called, ['HTML', 'API', '시트 API', '사이트']);
 context.state.characters[0].sheets[0].templateKey = 'coc7e';
 context.openCharacterSheetExportMenu({ preventDefault() {}, stopPropagation() {} }, { getBoundingClientRect: () => ({ right: 200, bottom: 100 }) });
-assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, false]);
+assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, false, false]);
 assert.deepEqual(Array.from(menuItems[1].submenu, item => !!item.disabled), [false, true], '사이코로픽션형은 인세인만');
 context.state.characters[0].sheets[0].templateKey = 'generic';
 context.openCharacterSheetExportMenu({ preventDefault() {}, stopPropagation() {} }, { getBoundingClientRect: () => ({ right: 200, bottom: 100 }) });
-assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, true]);
+assert.deepEqual(Array.from(menuItems, item => !!item.disabled), [false, true, false], 'TRPG 사이트는 모든 시트');
+
+// TRPG 사이트(#474): 사이트의 아델리 파일 가져오기가 읽는 { characters:[1명], characterFolders:[그 폴더] }
+vm.runInContext(extract('trpgSiteCharacterPayload'), context);
+const sitePayload = JSON.parse(JSON.stringify(context.trpgSiteCharacterPayload({ id: 'c1', name: '아델리', folderId: 'f2', sheets: [{ id: 's', templateKey: 'generic', data: { a: 1 } }] }, [{ id: 'f1', name: 'X' }, { id: 'f2', name: 'PC' }])));
+assert.deepEqual(sitePayload, { characters: [{ id: 'c1', name: '아델리', folderId: 'f2', sheets: [{ id: 's', templateKey: 'generic', data: { a: 1 } }] }], characterFolders: [{ id: 'f2', name: 'PC' }] });
+assert.deepEqual(JSON.parse(JSON.stringify(context.trpgSiteCharacterPayload({ id: 'c2', name: 'B' }, []))).characterFolders, []);
 
 // 시트 이미지(#217): http(s) URL 만 iconUrl 로, dataURL·없음은 빈 문자열
 assert.equal(result.data.iconUrl, '');
