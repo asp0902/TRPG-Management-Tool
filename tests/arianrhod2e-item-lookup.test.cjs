@@ -27,4 +27,10 @@ ctx.state = { dataSheets: [{ title: '스킬 데이터', sheets: [{ columns: [{ i
 assert.deepEqual(Array.from(ctx.ar2eDataNames('skills')), ['《올라운드》', '《캐스트》']);
 assert.equal(html.split('data-names="skills" onfocus="ar2eAttachNameList(this)"').length - 1, 2, '스킬 이름 칸 두 화면 모두');
 assert.ok(html.includes('data-names="items" onfocus="ar2eAttachNameList(this)"'));
+// 앱 자체 목록(#479): 공백·《》 무시, 앞부분 일치 먼저
+const names = ['포션', '하이 포션', '모험자 세트', '《포션 피처》'];
+assert.deepEqual(Array.from(ctx.ar2eFilterNames(names, '포 션')), ['포션', '《포션 피처》', '하이 포션']);
+assert.deepEqual(Array.from(ctx.ar2eFilterNames(names, '세트')), ['모험자 세트']);
+assert.equal(ctx.ar2eFilterNames(names, '').length, 4);
+assert.ok(!html.includes("'ar2e-names-' + kind"), '스킬·아이템은 브라우저 기본 목록을 쓰지 않음');
 console.log('arianrhod2e item lookup: ok');
