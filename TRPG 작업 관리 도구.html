@@ -54248,7 +54248,7 @@ function ar2eCarryTotals(sheetData, strBase) { // 휴대 중량(아이템 중량
   });
   const has = v => v !== undefined && v !== null && String(v).trim() !== '';
   const carryShown = has(m.carryWeight) ? ar2eInt(m.carryWeight) : carry, limit = has(m.carryLimit) ? ar2eInt(m.carryLimit) : strBase; // 수동 입력이 있으면 그 값 우선(기존 값 보존)
-  return { carry: carryShown, limit: limit, weapon: weapon, armor: armor, strBase: strBase, overCarry: carryShown > limit, overWeapon: weapon > strBase, overArmor: armor > strBase };
+  return { carry: carryShown, limit: limit, limitManual: has(m.carryLimit), weapon: weapon, armor: armor, strBase: strBase, overCarry: carryShown > limit, overWeapon: weapon > strBase, overArmor: armor > strBase };
 }
 function ar2eDash(v) { const t = String(v == null ? '' : v).trim(); return t || '-'; }
 function ar2eSkillLine(sk) { // ◆ LV n/ 스킬명 - (타이밍 | 대상 | 사거리 | 코스트) [판정 : …] [사용 조건 : …] [크리티컬 : …]
@@ -54276,7 +54276,7 @@ function ar2eSummaryTexts(sheetData) { // 화면 요약 문자열·경고 여부
     growth: { text: '캐릭터 레벨 ' + ar2eLevel(d) + ' · 성장점 합계 ' + gr.growth + ' · 골드 합계 ' + gr.gold + ' · 페이트 합계 ' + gr.fate + ' · 레벨 업 ' + gr.levelUps + '회 · SL 상한 +' + gr.sl, warn: false },
     bonus: { text: '보너스 ' + bonus.total + ' / ' + bonus.max + (bonus.total < bonus.max ? ' (남은 ' + bonus.remain + '점)' : ''), warn: bonus.over },
     sl: { text: 'SL 총합 ' + sl.total + ' / ' + sl.cap, warn: sl.overTotal, overRows: sl.overRows },
-    carry: { text: '휴대 중량 ' + carry.carry + ' / ' + carry.limit, warn: carry.overCarry },
+    carry: { text: '휴대 중량 ' + carry.carry + ' / ' + carry.limit + (carry.limitManual ? ' (중량 한도 직접 입력)' : ' (근력 기본치)'), warn: carry.overCarry }, // 중량 합계 ≤ 근력 기본치(#482)
     weapon: { text: '무기 ' + carry.weapon + ' · 방어구 ' + carry.armor + ' / 근력 ' + carry.strBase, warn: carry.overWeapon || carry.overArmor },
   };
 }

@@ -40,6 +40,7 @@ const noEq = JSON.parse(JSON.stringify(sheet)); noEq.weapons[0].equipped = false
 ok(F.ar2eCarryTotals(noEq, 12).weapon === 0, '장착 해제한 무기는 중량 합계 제외');
 c = F.ar2eCarryTotals({ items: [{ weight: '9' }], modifiers: { carryWeight: '3', carryLimit: '6' } }, 12);
 ok(c.carry === 3 && c.limit === 6, '기존 수동 입력(적재 중량·중량 한도)은 값이 사라지지 않고 우선');
+ok(c.limitManual === true && F.ar2eCarryTotals({}, 12).limitManual === false, '한도 출처: 직접 입력 / 근력 기본치(#482)');
 // 5. 코코포리아 줄 형식
 ok(F.ar2eSkillLine(sheet.skills[0]) === '◆ LV 2/ 올라운드 - (상시 | 자신 | 없음 | -) [판정 : -] [사용 조건 : -] [크리티컬 : -]', '스킬 줄: ◆ LV n/ 이름 - (타이밍 | 대상 | 사거리 | 코스트) [판정] [사용 조건] [크리티컬], 빈 값은 -');
 ok(F.ar2eSkillLine({ name: '화염', level: '1', timing: '메이저', target: '단체', range: '5', cost: '3', roll: '2D+{지력}', condition: '무기', critical: '10' }) === '◆ LV 1/ 화염 - (메이저 | 단체 | 5 | 3) [판정 : 2D+{지력}] [사용 조건 : 무기] [크리티컬 : 10]', '스킬 줄: 값이 있으면 그대로');
