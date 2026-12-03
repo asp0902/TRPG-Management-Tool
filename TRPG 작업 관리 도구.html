@@ -54369,6 +54369,9 @@ function ar2eMoneyTotals(sheetData) { // 남은 소지금 = 소지금 − 아이
     if (!it || typeof it !== 'object') return;
     spent += ar2eInt(it.price) * ar2eInt(it.count); // 개수 비면 0(#496)
   });
+  (Array.isArray(d.weapons) ? d.weapons : []).forEach(row => { // 무기·방어구·장신구 가격도 뺌, 한 줄 = 1개(#506)
+    if (row && typeof row === 'object') spent += ar2eInt(row.price);
+  });
   const money = ar2eInt((d.wealth || {}).money);
   return { money: money, spent: spent, left: money - spent };
 }
@@ -54398,7 +54401,7 @@ function ar2eSummaryTexts(sheetData) { // 화면 요약 문자열·경고 여부
     growth: { text: '캐릭터 레벨 ' + ar2eLevel(d) + ' · 성장점 합계 ' + gr.growth + ' · 골드 합계 ' + gr.gold + ' · 페이트 합계 ' + gr.fate + ' · 레벨 업 ' + gr.levelUps + '회 · SL 상한 +' + gr.sl, warn: false },
     bonus: { text: '보너스 ' + bonus.total + ' / ' + bonus.max + (bonus.total < bonus.max ? ' (남은 ' + bonus.remain + '점)' : ''), warn: bonus.over },
     sl: { text: 'SL 총합 ' + sl.total + ' / ' + sl.cap, warn: sl.overTotal, overRows: sl.overRows },
-    money: (m => ({ text: '아이템 구입 −' + m.spent + 'G → 남은 소지금 ' + m.left + 'G', warn: m.left < 0 }))(ar2eMoneyTotals(d)),
+    money: (m => ({ text: '아이템·장비 구입 −' + m.spent + 'G → 남은 소지금 ' + m.left + 'G', warn: m.left < 0 }))(ar2eMoneyTotals(d)),
     carry: { text: '휴대 중량 ' + carry.carry + ' / ' + carry.limit + (carry.limitManual ? ' (중량 한도 직접 입력)' : carry.pouch ? ' (근력 기본치 + ' + carry.bonusText + ')' : ' (근력 기본치)'), warn: carry.overCarry, ok: carry.carry < carry.limit }, // 중량 합계 ≤ 근력 기본치(#482)
     weapon: { text: '무기 ' + carry.weapon + ' · 방어구 ' + carry.armor + ' / 근력 ' + carry.strBase, warn: carry.overWeapon || carry.overArmor },
   };
@@ -54414,7 +54417,7 @@ function ar2eSummaryHtml(sheetData, secId, chId, sheetId) { // 섹션 위 요약
   if (secId === 'growthLog') return '<div class="sh-ar2-summary">' + span('growth') + '</div>';
   if (secId === 'items') return '<div class="sh-ar2-summary">' + span('carry') + span('money') + '</div>' + ar2eToolboxHtml(sheetData, chId, sheetId);
   if (secId === 'wealth') return '<div class="sh-ar2-summary">' + span('money') + '</div>';
-  if (secId === 'weapons') return '<div class="sh-ar2-summary">' + span('weapon') + '</div>';
+  if (secId === 'weapons') return '<div class="sh-ar2-summary">' + span('weapon') + span('money') + '</div>';
   return '';
 }
 function ar2eToolboxHtml(sheetData, chId, sheetId) { // 소도구함이 있을 때만: 조건 맞는 아이템만 체크 목록(#497)
