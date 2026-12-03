@@ -35,7 +35,7 @@ let c = F.ar2eCarryTotals(sheet, 12);
 ok(c.carry === 7 && c.limit === 12 && !c.overCarry, '휴대 7/12(모험자 세트 5 + HP 포션 1 + MP 포션 1)');
 ok(c.weapon === 10 && c.armor === 5 && c.overWeapon === false, '무기 10·방어구 5(근력 12 기준)');
 c = F.ar2eCarryTotals(sheet, 5); ok(c.overWeapon && !c.overArmor, '근력 기본치 5 초과 시 무기 중량 경고(합계 10 / 5)');
-c = F.ar2eCarryTotals({ items: [{ weight: '3', count: '4' }, { weight: '2' }] }, 10); ok(c.carry === 14 && c.overCarry, '중량×개수 합계, 개수 비면 1, 초과 경고');
+c = F.ar2eCarryTotals({ items: [{ weight: '3', count: '4' }, { weight: '2' }] }, 10); ok(c.carry === 12 && c.overCarry, '중량×개수 합계, 개수 비면 0(#496), 초과 경고');
 const noEq = JSON.parse(JSON.stringify(sheet)); noEq.weapons[0].equipped = false;
 ok(F.ar2eCarryTotals(noEq, 12).weapon === 0, '장착 해제한 무기는 중량 합계 제외');
 c = F.ar2eCarryTotals({ items: [{ weight: '9' }], modifiers: { carryWeight: '3', carryLimit: '6' } }, 12);

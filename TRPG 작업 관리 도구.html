@@ -54246,8 +54246,7 @@ function ar2eCarryTotals(sheetData, strBase) { // 휴대 중량(아이템 중량
   (Array.isArray(d.items) ? d.items : []).forEach(it => {
     if (!it || typeof it !== 'object') return;
     if (String(it.name || '').replace(/[\s《》<>]/g, '') === '벨트파우치' && !(String(it.count == null ? '' : it.count).trim() !== '' && ar2eInt(it.count) <= 0)) pouch = 2; // 벨트 파우치: 휴대 가능 중량 +2, 여러 개여도 한 번(#495)
-    const count = (it.count === undefined || it.count === null || String(it.count).trim() === '') ? 1 : ar2eInt(it.count);
-    carry += ar2eInt(it.weight) * count;
+    carry += ar2eInt(it.weight) * ar2eInt(it.count); // 개수를 넣어야 반영, 비면 0(#496)
   });
   (Array.isArray(d.weapons) ? d.weapons : []).forEach(row => {
     if (!row || typeof row !== 'object' || !ar2eIsEquipped(row)) return;
@@ -54258,13 +54257,12 @@ function ar2eCarryTotals(sheetData, strBase) { // 휴대 중량(아이템 중량
   const carryShown = has(m.carryWeight) ? ar2eInt(m.carryWeight) : carry, limit = has(m.carryLimit) ? ar2eInt(m.carryLimit) : strBase + pouch; // 수동 입력이 있으면 그 값 우선(기존 값 보존)
   return { carry: carryShown, limit: limit, limitManual: has(m.carryLimit), pouch: pouch, weapon: weapon, armor: armor, strBase: strBase, overCarry: carryShown > limit, overWeapon: weapon > strBase, overArmor: armor > strBase };
 }
-function ar2eMoneyTotals(sheetData) { // 남은 소지금 = 소지금 − 아이템 가격×개수(개수 비면 1)(#487)
+function ar2eMoneyTotals(sheetData) { // 남은 소지금 = 소지금 − 아이템 가격×개수(개수 비면 0)(#487)
   const d = sheetData || {};
   let spent = 0;
   (Array.isArray(d.items) ? d.items : []).forEach(it => {
     if (!it || typeof it !== 'object') return;
-    const count = (it.count === undefined || it.count === null || String(it.count).trim() === '') ? 1 : ar2eInt(it.count);
-    spent += ar2eInt(it.price) * count;
+    spent += ar2eInt(it.price) * ar2eInt(it.count); // 개수 비면 0(#496)
   });
   const money = ar2eInt((d.wealth || {}).money);
   return { money: money, spent: spent, left: money - spent };
