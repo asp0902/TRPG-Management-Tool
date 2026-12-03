@@ -8,3 +8,7 @@ console.log('arianrhod2e lifepath row: ok');
 const ar = html.slice(html.indexOf("key: 'arianrhod2e'"));
 assert.ok(ar.indexOf("{ id: 'classes'") < ar.indexOf("{ id: 'personalLifepath'") && ar.indexOf("{ id: 'personalLifepath'") < ar.indexOf("{ id: 'growthLog'"));
 console.log('arianrhod2e classes before lifepath: ok');
+// 세션 기록은 맨 아래(#513)
+const arSecs = [...ar.slice(0, ar.indexOf('unsungduet:')).matchAll(/\n      \{ id: '(\w+)', label:/g)].map(m => m[1]);
+assert.equal(arSecs[arSecs.length - 1], 'growthLog', arSecs.join(','));
+console.log('arianrhod2e growthLog last: ok');

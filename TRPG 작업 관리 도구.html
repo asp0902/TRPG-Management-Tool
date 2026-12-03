@@ -10630,15 +10630,6 @@ const SHEET_TEMPLATES = {
         { id: 'purpose', label: '목적', type: 'textarea', autoGrow: true, keepGridWidth: true },
         { id: 'destiny', label: '운명', type: 'textarea', autoGrow: true },
       ]},
-      { id: 'growthLog', label: '세션 기록 (성장)', repeatable: true, fields: [
-        { id: 'scenario', label: '시나리오명', type: 'text' },
-        { id: 'growth', label: '성장점', type: 'number' },
-        { id: 'gold', label: '골드', type: 'number' },
-        { id: 'classChange', label: '클래스 체인지', type: 'text' },
-        { id: 'fate', label: '페이트', type: 'number' },
-        { id: 'generalSkill', label: '일반 스킬', type: 'text' },
-        { id: 'levelUp', label: '레벨 업', type: 'checkbox' },
-      ]},
       { id: 'abilities', label: '능력치', customType: 'arianrhod2e-abilities', fields: [
         { id: 'str', label: '근력', type: 'number' },
         { id: 'dex', label: '재주', type: 'number' },
@@ -10742,6 +10733,15 @@ const SHEET_TEMPLATES = {
         { id: 'relicLifepath', label: '무구 라이프패스', type: 'textarea', keepGridWidth: true, autoGrow: true },
         { id: 'relicSetting', label: '무구 설정', type: 'textarea', keepGridWidth: true, autoGrow: true },
         { id: 'sessionLog', label: '세션 기록', type: 'textarea', keepGridWidth: true, autoGrow: true },
+      ]},
+      { id: 'growthLog', label: '세션 기록 (성장)', repeatable: true, fields: [ // 시트 맨 아래(#513)
+        { id: 'scenario', label: '시나리오명', type: 'text' },
+        { id: 'growth', label: '성장점', type: 'number' },
+        { id: 'gold', label: '골드', type: 'number' },
+        { id: 'classChange', label: '클래스 체인지', type: 'text' },
+        { id: 'fate', label: '페이트', type: 'number' },
+        { id: 'generalSkill', label: '일반 스킬', type: 'text' },
+        { id: 'levelUp', label: '레벨 업', type: 'checkbox' },
       ]},
     ]
   },
