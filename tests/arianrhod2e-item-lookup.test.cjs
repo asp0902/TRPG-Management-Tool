@@ -33,5 +33,9 @@ assert.deepEqual(Array.from(ctx.ar2eFilterNames(names, '포 션')), ['포션', '
 assert.deepEqual(Array.from(ctx.ar2eFilterNames(names, '세트')), ['모험자 세트']);
 assert.equal(ctx.ar2eFilterNames(names, '').length, 4);
 assert.ok(!html.includes("'ar2e-names-' + kind"), '스킬·아이템은 브라우저 기본 목록을 쓰지 않음');
-assert.match(html, /\{ id: 'name', label: '품명', type: 'text' \},\s*\{ id: 'count', label: '개수', type: 'number' \},\s*\{ id: 'level', label: '레벨'/, '개수는 품명 옆(#483)');
+assert.match(html, /\{ id: 'name', label: '품명', type: 'text' \},\s*\{ id: 'count', label: '개수', type: 'number' \},[^]*?\{ id: 'level', label: '레벨'/, '개수는 품명 옆(#483)');
 console.log('arianrhod2e item lookup: ok');
+// 종별 칸: 개수와 레벨 사이(#511), 품명 120px
+assert.match(html, /\{ id: 'count', label: '개수', type: 'number' \},\n\s*\{ id: 'kind', label: '종별', type: 'text' \},[^\n]*\n\s*\{ id: 'level', label: '레벨'/);
+assert.match(html, /\[data-section-id="items"\] th:nth-child\(2\) \{ width: 120px; \}/);
+console.log('arianrhod2e item kind col: ok');
