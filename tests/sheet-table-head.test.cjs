@@ -4,3 +4,4 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도�
 assert.match(html, /\n\.sh-repeat-table th \{ font-size: 12px;[^}]*text-align: center;/);
 console.log('sheet table head: ok');
 assert.match(html, /\n\.sh-field-label \{ font-size: 12px;/, '칸 항목명 12px(#490)');
+assert.match(html, /\n\.sh-section-hd \{ padding: 9px 14px; background: #f8f8f8; border-bottom: 1px solid #ebebeb; font-size: 14px;/, '카테고리명 14px(#491)');
