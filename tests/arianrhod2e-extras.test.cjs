@@ -43,6 +43,7 @@ ok(c.carry === 3 && c.limit === 6, '기존 수동 입력(적재 중량·중량 �
 ok(c.limitManual === true && F.ar2eCarryTotals({}, 12).limitManual === false, '한도 출처: 직접 입력 / 근력 기본치(#482)');
 c = F.ar2eCarryTotals({ items: [{ name: '《벨트 파우치》', weight: '0' }, { name: '벨트 파우치', count: '2' }] }, 9); ok(c.limit === 11 && c.pouch === 2, '벨트 파우치: 휴대 가능 +2, 여러 개여도 한 번(#495)');
 ok(F.ar2eCarryTotals({ items: [{ name: '벨트 파우치', count: '0' }] }, 9).limit === 9, '벨트 파우치 개수 0 이면 없음');
+c = F.ar2eCarryTotals({ items: [{ name: '백팩', count: '1', weight: '1' }, { name: '벨트 파우치' }] }, 9); ok(c.limit === 16 && c.bonusText === '백팩 5 + 벨트 파우치 2' && c.carry === 1, '백팩 +5, 벨트 파우치와 함께(#500)');
 ok(F.ar2eCarryTotals({ items: [{ name: '벨트 파우치' }], modifiers: { carryLimit: '6' } }, 9).limit === 6, '중량 한도 직접 입력이 우선');
 // 5. 코코포리아 줄 형식
 ok(F.ar2eSkillLine(sheet.skills[0]) === '◆ LV 2/ 올라운드 - (상시 | 자신 | 없음 | -) [판정 : -] [사용 조건 : -] [크리티컬 : -]', '스킬 줄: ◆ LV n/ 이름 - (타이밍 | 대상 | 사거리 | 코스트) [판정] [사용 조건] [크리티컬], 빈 값은 -');

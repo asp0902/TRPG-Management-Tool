@@ -16,7 +16,7 @@ const tb = F.ar2eToolboxInfo({ items });
 assert.deepEqual(tb.rows.map(r => r.name), ['로프', '랜턴', '침낭'], '조건(종별 도구·중량 1) 맞는 행만, 소도구함 자신 제외');
 assert.equal(tb.used, 6); assert.equal(tb.free, 5, '5개까지');
 const c = F.ar2eCarryTotals({ items }, 20);
-assert.equal(c.carry, 1 + 2 + 4 + 1 + 5 + 3 - 5, '고른 도구 5개만 중량 0');
+assert.equal(c.carry, 2 + 4 + 1 + 5 + 3 - 5, '고른 도구 5개만 중량 0, 소도구함 자체도 중량 0(#500)');
 assert.equal(F.ar2eToolboxInfo({ items: items.slice(1) }).free, 0, '소도구함 없으면 적용 안 함');
 assert.equal(F.ar2eToolboxInfo({ items: [{ name: '소도구함', count: '0' }].concat(items.slice(1)) }).free, 0, '소도구함 개수 0');
 assert.equal(F.ar2eToolboxInfo({ items }, it => it.name === '침낭' ? '소모품' : it.kind).rows.length, 2, '종별은 kindOf(데이터 시트)로도 판정');
