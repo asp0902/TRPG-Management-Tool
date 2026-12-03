@@ -15,3 +15,8 @@ assert.match(html, /if \(secId === 'weapons'\) return '<div class="sh-ar2-summar
 assert.match(html, /if \(secId === 'wealth'\) return '<div class="sh-ar2-summary">' \+ span\('money'\)/);
 assert.match(html, /tpl\.key === 'arianrhod2e' && sec\.id === 'wealth' \? ar2eSummaryHtml/);
 console.log('arianrhod2e money left: ok');
+// 자산 「소지금」 = 남은 소지금(읽기 전용), 입력칸은 「시작 소지금」(#510)
+assert.match(html, /\{ id: 'moneyLeft', label: '소지금 \(G\)', type: 'text' \},\n\s*\{ id: 'money', label: '시작 소지금 \(G\)', type: 'text', initial: AR2E_START_MONEY \},/);
+assert.match(html, /sec\.id === 'wealth' && f\.id === 'moneyLeft'\) \{\n[^\n]*readonly tabindex="-1" data-ar2e-money-left value="' \+ ar2eMoneyTotals\(sheetData\)\.left/);
+assert.match(html, /querySelectorAll\('\[data-ar2e-money-left\]'\)\.forEach\(el => \{ el\.value = String\(ar2eMoneyTotals\(sheetData\)\.left\); \}\);/, '입력 중 갱신');
+console.log('arianrhod2e wealth money left: ok');

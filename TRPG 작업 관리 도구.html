@@ -7732,7 +7732,8 @@ body.ds-dragging-active, body.ds-dragging-active * { cursor: grabbing !important
 .sh-ar2-sum { font-weight: 800; color: #333; }
 .sh-ar2-sum.warn { color: #dc2626; }
 .sh-ar2-sum.ok { color: #2563eb; }
-.sh-ar2-sum-note { color: #888; font-weight: 400; } /* 휴대 중량 여유 있음(#505) */
+.sh-ar2-sum-note { color: #888; font-weight: 400; }
+.sh-field-input[data-ar2e-money-left] { background: #f1f1f1; font-weight: 800; cursor: default; } /* 휴대 중량 여유 있음(#505) */
 .sh-ar2-toolbox { display: flex; align-items: center; gap: 6px 14px; margin: 0 0 8px; font-size: 12px; color: #444; flex-wrap: wrap; }
 .sh-ar2-tb-item { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .sh-ar2-tb-none { color: #aaa; }
@@ -10712,8 +10713,9 @@ const SHEET_TEMPLATES = {
         { id: 'critical', label: '크리티컬', type: 'text' },
         { id: 'effect', label: '효과', type: 'text' },
       ]},
-      { id: 'wealth', label: '자산', columns: 2, fields: [
-        { id: 'money', label: '소지금 (G)', type: 'text', initial: AR2E_START_MONEY },
+      { id: 'wealth', label: '자산', columns: 3, fields: [ // 소지금 = 남은 소지금(자동), 입력은 시작 소지금(#510)
+        { id: 'moneyLeft', label: '소지금 (G)', type: 'text' },
+        { id: 'money', label: '시작 소지금 (G)', type: 'text', initial: AR2E_START_MONEY },
         { id: 'guildFund', label: '길드 관리금', type: 'text' },
       ]},
       { id: 'lifepath', label: '라이프패스', columns: 2, fields: [
@@ -54442,6 +54444,7 @@ function _ar2eRefreshSummaries(sheetData) {
   const t = ar2eSummaryTexts(sheetData);
   Object.keys(t).forEach(key => document.querySelectorAll('[data-ar2e-sum="' + key + '"]').forEach(el => { el.innerHTML = _ar2eSumInner(t[key]); el.classList.toggle('warn', !!t[key].warn); el.classList.toggle('ok', !t[key].warn && !!t[key].ok); }));
   document.querySelectorAll('#ar2e-skill-list-anchor ~ * .ar2e-sk-card, .ar2e-sk-list .ar2e-sk-card').forEach((card, i) => card.classList.toggle('ar2e-sk-over', t.sl.overRows.includes(i)));
+  document.querySelectorAll('[data-ar2e-money-left]').forEach(el => { el.value = String(ar2eMoneyTotals(sheetData).left); });
   const cap = document.querySelector('.sh-ar2-cap');
   if (cap) cap.placeholder = String(8 + ar2eGrowthTotals(sheetData).sl);
   const fate = document.querySelector('[data-ar2e-vital="fateMax"]');
@@ -54896,6 +54899,9 @@ function renderCharacterSheet(chId) {
         if (tpl.key === 'arianrhod2e' && sec.id === 'classes' && (f.id === 'mainClass' || f.id === 'supportClass')) {
           var classVal = sectionData[f.id] !== undefined ? sectionData[f.id] : '';
           return renderArianrhod2eClassField(chId, sheetId, f.id, f.label, classVal);
+        }
+        if (tpl.key === 'arianrhod2e' && sec.id === 'wealth' && f.id === 'moneyLeft') {
+          return '<div class="sh-field"><div class="sh-field-label" title="시작 소지금 − 아이템·장비 가격">' + esc(f.label) + '</div><input class="sh-field-input" readonly tabindex="-1" data-ar2e-money-left value="' + ar2eMoneyTotals(sheetData).left + '"></div>';
         }
         if (tpl.key === 'arianrhod2e' && sec.id === 'personalLifepath' && f.id === 'origin') {
           var plD = (sheetData['personalLifepath'] && typeof sheetData['personalLifepath'] === 'object' && !Array.isArray(sheetData['personalLifepath'])) ? sheetData['personalLifepath'] : {};

@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8').replace(/\r\n/g, '\n');
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)));
-assert.match(html, /\{ id: 'money', label: '소지금 \(G\)', type: 'text', initial: AR2E_START_MONEY \}/);
+assert.match(html, /\{ id: 'money', label: '시작 소지금 \(G\)', type: 'text', initial: AR2E_START_MONEY \}/);
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext([cut("const AR2E_START_MONEY", 'const SHEET_TEMPLATES'), cut('function initSheetData', '\n}\n') + '\n}', cut('function ar2eFillStartMoney', 'function normalizeCharacterSheets')].join('\n') + ';this.START=AR2E_START_MONEY', ctx);
