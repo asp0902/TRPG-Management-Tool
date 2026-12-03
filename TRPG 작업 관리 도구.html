@@ -10601,11 +10601,11 @@ const SHEET_TEMPLATES = {
         { id: 'weight', label: '체중', type: 'text' },
         { id: 'catchphrase', label: '캐치프레이즈', type: 'textarea', fullWidth: true },
       ]},
-      { id: 'personalLifepath', label: '라이프 패스', columns: 2, fields: [
+      { id: 'personalLifepath', label: '라이프 패스', columns: 3, fields: [ // 출신·경위·목적 한 줄(#502)
         { id: 'origin', label: '출신', type: 'textarea', autoGrow: true },
         { id: 'experience', label: '경위', type: 'textarea', autoGrow: true, keepGridWidth: true },
         { id: 'purpose', label: '목적', type: 'textarea', autoGrow: true, keepGridWidth: true },
-        { id: 'destiny', label: '운명', type: 'textarea', autoGrow: true, keepGridWidth: true },
+        { id: 'destiny', label: '운명', type: 'textarea', autoGrow: true },
       ]},
       { id: 'classes', label: '클래스', columns: 4, fields: [
         { id: 'race', label: '종족', type: 'text' },
