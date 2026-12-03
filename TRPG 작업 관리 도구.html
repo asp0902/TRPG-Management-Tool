@@ -10388,6 +10388,7 @@ const DEFAULT_SPEECH_COLOR = '#0369a1';
 // 참고: Roll20 CoC/DnD5e 공개 시트 필드 구성, FVTT 시스템 데이터 구조,
 //       공개 SRD 항목을 기반으로 독자적으로 재설계한 템플릿입니다.
 // field.syncTarget: 'name' | 'image' | 'memo' → 캐릭터 기본 필드 자동 반영
+const AR2E_START_MONEY = '500'; // 아리안로드 2E 캐릭터 제작 시점 소지금(#475)
 const SHEET_TEMPLATES = {
   generic: {
     key: 'generic', label: '공용 시트', version: 1,
@@ -10685,7 +10686,7 @@ const SHEET_TEMPLATES = {
         { id: 'effect', label: '효과', type: 'text' },
       ]},
       { id: 'wealth', label: '자산', columns: 2, fields: [
-        { id: 'money', label: '소지금 (G)', type: 'text' },
+        { id: 'money', label: '소지금 (G)', type: 'text', initial: AR2E_START_MONEY },
         { id: 'guildFund', label: '길드 관리금', type: 'text' },
       ]},
       { id: 'lifepath', label: '라이프패스', columns: 2, fields: [
@@ -51524,10 +51525,17 @@ function compareCharactersByName(a, b) {
 }
 
 // 기존 단일 시트 데이터를 sheets[] 배열로 정규화/승격
+// 아리안로드 PC 는 제작 시점에 500G 를 가진다(#475). 기존 시트는 소지금이 비어 있을 때만 채운다(쓴 값은 그대로).
+function ar2eFillStartMoney(sheet) {
+  if (!sheet || sheet.templateKey !== 'arianrhod2e' || !sheet.data || typeof sheet.data !== 'object') return;
+  if (!sheet.data.wealth || typeof sheet.data.wealth !== 'object' || Array.isArray(sheet.data.wealth)) sheet.data.wealth = {};
+  if (String(sheet.data.wealth.money ?? '').trim() === '') sheet.data.wealth.money = AR2E_START_MONEY;
+}
 function normalizeCharacterSheets(ch) {
   // 이미 sheets 배열이 있으면 각 인스턴스를 정규화해서 반환
   if (Array.isArray(ch.sheets) && ch.sheets.length > 0) {
     return ch.sheets.map(function(s) {
+      ar2eFillStartMoney(s);
       var tpl = SHEET_TEMPLATES[s.templateKey];
       return {
         id: s.id || mkId(),
@@ -52111,6 +52119,7 @@ function initSheetData(tpl, name, image, memo) {
         if (f.type === 'checkbox') targetData[f.id] = false;
         else if (f.type === 'number') targetData[f.id] = '';
         else targetData[f.id] = '';
+        if (f.initial !== undefined) targetData[f.id] = f.initial; // 새 시트 시작값(아리안로드 소지금 500G #475)
         // 캐릭터 기본값 동기화
         if (f.syncTarget === 'name' && name) targetData[f.id] = name;
         if (f.syncTarget === 'image' && image) targetData[f.id] = image;
