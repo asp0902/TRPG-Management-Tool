@@ -20,7 +20,15 @@ const context = {
   CSS_MACRO_PAGE_LABELS: { script: 'SCRIPT', record: 'RECORD', rulebook: 'RULEBOOK', datasheet: 'DATA SHEET' },
 };
 vm.runInNewContext(`${pageHelpers}; result = normalizeAppPages(['record', 'record', 'unknown', 'datasheet', 'character-sheet:test-id', 'character-sheet:%', 'script']);`, context);
-assert.deepEqual(Array.from(context.result), ['record', 'character-sheet:test-id', 'script']);
+// 데이터 시트 탭도 남긴다: 열어 둔 시트는 부팅 때 DS_OPEN_KEY 로 복원하고, 없으면 그때 뺀다(#477)
+assert.deepEqual(Array.from(context.result), ['record', 'datasheet', 'character-sheet:test-id', 'script']);
+assert.match(html, /function openDataSheetEditor\(id\) \{[\s\S]*?localStorage\.setItem\(DS_OPEN_KEY, id\)/);
+assert.match(html, /function closeDataSheetEditor\(\) \{[\s\S]*?localStorage\.removeItem\(DS_OPEN_KEY\)[\s\S]*?removeAppPageTab\('datasheet'\)/);
+assert.match(html, /const dsOpenId = localStorage\.getItem\(DS_OPEN_KEY\); if \(findDataSheet\(dsOpenId\)\) \{ _dsEditId = dsOpenId;/);
+assert.equal((html.match(/if \(page === 'datasheet'\) return !!findDataSheet\(_dsEditId\);/g) || []).length, 2, '부팅·가져오기 두 곳 모두 시트가 없으면 탭을 뺀다');
+// 속성 창은 열린 편집기의 시트 id 를 지우지 않는다(닫은 뒤 탭을 누르면 룰북으로 튕기던 문제)
+const modalFns = html.slice(html.indexOf('function openDataSheetModal('), html.indexOf('function deleteDataSheet(id) {'));
+assert.ok(!modalFns.includes('_dsEditId') && modalFns.includes('_dsModalId = null;'));
 
 const moveHelper = html.slice(html.indexOf('function moveAppPageTab'), html.indexOf('function renderAppPageTabs'));
 const moveContext = {};

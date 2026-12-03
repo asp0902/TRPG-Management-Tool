@@ -28228,6 +28228,7 @@ function refreshAfterImport(replaceMode = false) {
     resetCssMacroHistory();
   }
   openAppPages = normalizeAppPages(openAppPages).filter(page => {
+    if (page === 'datasheet') return !!findDataSheet(_dsEditId);
     const characterId = getCharacterSheetIdFromPage(page);
     const timelineRecordId = getRecordTimelineIdFromPage(page);
     if (timelineRecordId) return state.records.some(record => record.id === timelineRecordId);
@@ -41986,8 +41987,7 @@ function getAppPageLabel(page) {
 }
 function normalizeAppPages(pages) {
   return Array.isArray(pages)
-    ? pages.filter((page, index) => page !== 'datasheet'
-      && (CSS_MACRO_PAGE_LABELS[page] || getCharacterSheetIdFromPage(page) || getRecordTimelineIdFromPage(page))
+    ? pages.filter((page, index) => (CSS_MACRO_PAGE_LABELS[page] || getCharacterSheetIdFromPage(page) || getRecordTimelineIdFromPage(page))
       && pages.indexOf(page) === index)
     : [];
 }
@@ -42100,8 +42100,7 @@ function switchPage(page) {
   currentPage = page;
   closeSidebarOnCompactViewport();
   renderAppPageTabs();
-  // datasheet는 새로고침 후 복구 불가하므로 last-page에 저장하지 않음
-  if (page !== 'datasheet' && !isCharacterSheetPopupMode() && !multiWin.detachedPage) localStorage.setItem('trpg-last-page', page);
+  if (!isCharacterSheetPopupMode() && !multiWin.detachedPage) localStorage.setItem('trpg-last-page', page);
   closeCssPopupDictionary();
   document.querySelectorAll('.page-dropdown-item').forEach(item => {
     item.classList.toggle('active', item.dataset.page === (characterSheetId ? 'character' : (recordTimelineId ? 'record' : page)));
@@ -42374,7 +42373,9 @@ async function bootstrapApp() {
   loadCustomFonts();
   updateFontDropdown();
   if (!isCharacterSheetPopupMode()) { await multiStart(); if (multiNonLeader()) { loadCustomFonts(); updateFontDropdown(); } } // 역할(주 창/비주 창) 결정, 비주 창은 주 창의 최신 상태를 받는다(#279)
+  try { const dsOpenId = localStorage.getItem(DS_OPEN_KEY); if (findDataSheet(dsOpenId)) { _dsEditId = dsOpenId; ensureDataSheetHistory(dsOpenId); } } catch (e) {} // 새로고침 전 열어 둔 데이터 시트(#477)
   openAppPages = normalizeAppPages(openAppPages).filter(page => {
+    if (page === 'datasheet') return !!findDataSheet(_dsEditId);
     const characterId = getCharacterSheetIdFromPage(page);
     const timelineRecordId = getRecordTimelineIdFromPage(page);
     if (timelineRecordId) return state.records.some(record => record.id === timelineRecordId);
@@ -42410,7 +42411,7 @@ async function bootstrapApp() {
     const _lastPage = localStorage.getItem('trpg-last-page');
     const _lastCharacterId = getCharacterSheetIdFromPage(_lastPage);
     const _lastTimelineId = getRecordTimelineIdFromPage(_lastPage);
-    const _canRestoreLastPage = _lastPage !== 'datasheet' && (
+    const _canRestoreLastPage = (_lastPage !== 'datasheet' || findDataSheet(_dsEditId)) && (
       CSS_MACRO_PAGE_LABELS[_lastPage]
       || (_lastTimelineId && state.records.some(record => record.id === _lastTimelineId))
       || (_lastCharacterId && state.characters.some(character => character.id === _lastCharacterId))
@@ -43665,6 +43666,8 @@ function deleteSupple(id) {
 // ═══════════════════════════════════════════════
 let _dsChoiceParentId = null;
 let _dsEditId = null;
+let _dsModalId = null; // 속성 창이 편집 중인 데이터 시트(열린 편집기 _dsEditId 와 따로, #477)
+const DS_OPEN_KEY = 'trpg-datasheet-open'; // 새로고침 뒤 데이터 시트 탭 복원(#477)
 let _dsModalParentId = null;
 let _dsColResizeCtx = null;
 let _dsRowHeaderResizeCtx = null;
@@ -43714,7 +43717,7 @@ function chooseAddDataSheet() {
 
 // ── 데이터 시트 생성/편집 모달 ──────────────────────────
 function openDataSheetModal(id, parentRulebookId) {
-  _dsEditId = id || null;
+  _dsModalId = id || null;
   _dsModalParentId = parentRulebookId || null;
   var backdrop = document.getElementById('ds-modal-backdrop');
   var headingEl = document.getElementById('ds-modal-heading');
@@ -43748,7 +43751,7 @@ function openDataSheetModal(id, parentRulebookId) {
   setTimeout(function() { if (titleEl) titleEl.focus(); }, 30);
 }
 function closeDataSheetModal() {
-  _dsEditId = null;
+  _dsModalId = null;
   _dsModalParentId = null;
   var backdrop = document.getElementById('ds-modal-backdrop');
   if (backdrop) backdrop.classList.remove('open');
@@ -43761,8 +43764,8 @@ function saveDataSheetModal() {
   var parentId = document.getElementById('ds-modal-parent')?.value || null;
   if (!title) { if (titleEl) titleEl.focus(); return; }
   if (!Array.isArray(state.dataSheets)) state.dataSheets = [];
-  if (_dsEditId) {
-    var ds = findDataSheet(_dsEditId);
+  if (_dsModalId) {
+    var ds = findDataSheet(_dsModalId);
     if (!ds) { closeDataSheetModal(); return; }
     ds.title = title;
     ds.memo = memo;
@@ -43785,8 +43788,8 @@ function saveDataSheetModal() {
   }
 }
 function deleteDataSheetFromModal() {
-  if (!_dsEditId) return;
-  var id = _dsEditId;
+  if (!_dsModalId) return;
+  var id = _dsModalId;
   closeDataSheetModal();
   deleteDataSheet(id);
 }
@@ -43811,6 +43814,7 @@ function openDataSheetEditor(id) {
   var ds = findDataSheet(id);
   if (!ds) return;
   _dsEditId = id;
+  try { localStorage.setItem(DS_OPEN_KEY, id); } catch (e) {}
   _dsActiveRowIdx = null;
   _dsActiveCellRowIdx = null;
   _dsActiveCellColId = null;
@@ -43836,6 +43840,7 @@ function closeDataSheetEditor() {
   _dsSelectedCellRange = null; _dsExtraRanges = [];
   _dsRowSelectionAnchorIdx = null;
   _dsColSelectionAnchorId = null;
+  try { localStorage.removeItem(DS_OPEN_KEY); } catch (e) {}
   removeAppPageTab('datasheet');
   switchPage('rulebook');
 }
