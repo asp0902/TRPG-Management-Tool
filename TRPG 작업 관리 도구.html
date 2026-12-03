@@ -7747,17 +7747,17 @@ body.ds-dragging-active, body.ds-dragging-active * { cursor: grabbing !important
 .sh-ar2-vital-input[readonly] { background: #f1f1f1; color: #333; font-weight: 800; cursor: default; }
 .sh-ar2-vital-input::-webkit-outer-spin-button,
 .sh-ar2-vital-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.sh-ar2-abilities-scroll { overflow-x: auto; padding-bottom: 2px; }
+.sh-ar2-abilities-scroll { padding-bottom: 2px; }
+/* 능력치 표: 이름칸·숫자칸 13칸 같은 너비, 가로 스크롤 없음(#503) */
 .sh-ar2-abilities {
-  min-width: 1060px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 .sh-ar2-ability-row {
   display: grid;
-  grid-template-columns: 64px minmax(330px, 1.35fr) 72px minmax(150px, 0.7fr) 64px 64px minmax(136px, 0.65fr);
-  gap: 6px;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 4px;
   align-items: stretch;
 }
 .sh-ar2-ability-row.header { align-items: end; }
@@ -7782,7 +7782,7 @@ body.ds-dragging-active, body.ds-dragging-active * { cursor: grabbing !important
   flex-direction: column;
   gap: 4px;
 }
-.sh-ar2-head-title { min-height: 13px; }
+.sh-ar2-head-title { min-height: 13px; word-break: keep-all; }
 .sh-ar2-head-subheads {
   display: grid;
   gap: 4px;
@@ -7805,6 +7805,10 @@ body.ds-dragging-active, body.ds-dragging-active * { cursor: grabbing !important
   gap: 4px;
   min-width: 0;
 }
+.sh-ar2-ability-group.base, .sh-ar2-ability-head:nth-child(2) { grid-column: span 5; }
+.sh-ar2-ability-group.class, .sh-ar2-ability-group.final, .sh-ar2-ability-head:nth-child(4), .sh-ar2-ability-head:nth-child(7) { grid-column: span 2; }
+.sh-ar2-ability-row .sh-ar2-input { padding: 0 2px; }
+.sh-ar2-ability-head, .sh-ar2-head-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* 좁은 화면: 머리글이 칸을 밀지 않음 */
 .sh-ar2-ability-group.base { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .sh-ar2-ability-group.class { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sh-ar2-ability-group.final { grid-template-columns: repeat(2, minmax(0, 1fr)); }
