@@ -3400,6 +3400,7 @@ ruby > rt { font-size: 0.5em; line-height: 1; font-weight: 400; }
 }
 .toc-item:hover { background: #f0f0f0; color: #111; }
 .toc-item.toc-active { background: #d5d5d5; color: #111; font-weight: 700; }
+.toc-here { box-shadow: inset 3px 0 0 #2563eb; background: #e8effd !important; }
 .toc-badge {
   flex-shrink: 0; font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
   padding: 1px 5px; border-radius: 3px; color: #fff;
@@ -13466,6 +13467,7 @@ function selectBlock(id) {
   selectedBlockId = id;
   document.querySelectorAll('.block').forEach(el =>
     el.classList.toggle('selected', el.dataset.id === id));
+  if (typeof queueTocHere === 'function') queueTocHere();
 }
 
 // BLOCK RANGE SELECTION - flattened visible block tree order
@@ -16833,7 +16835,7 @@ function renderToc(blocks) {
   list.innerHTML = outline.map(row => {
     if (!row.id) {
       const index = _tocHeadings.push(row) - 1;
-      return `<button class="toc-item toc-heading toc-heading-${row.level}" style="--toc-indent:${(lastRank + 1) * 16 + row.level * 10}px" onclick="tocRevealHeading('blocks-container',_tocHeadings[${index}])"><span class="toc-label" title="${esc(row.text)}">${esc(row.text)}</span></button>`;
+      return `<button class="toc-item toc-heading toc-heading-${row.level}" style="--toc-indent:${(lastRank + 1) * 16 + row.level * 10}px" data-toc-heading="${index}" onclick="tocRevealHeading('blocks-container',_tocHeadings[${index}])"><span class="toc-label" title="${esc(row.text)}">${esc(row.text)}</span></button>`;
     }
     const b = itemById.get(row.id);
     let label = '';
@@ -16847,12 +16849,68 @@ function renderToc(blocks) {
     lastRank = rank;
     const badgeColor = getScriptTocBadgeColor(b.id);
     const badgeStyle = badgeColor ? ` style="background:${badgeColor};color:${getScriptTocBadgeTextColor(badgeColor)}"` : '';
-    return `<button class="toc-item" style="--toc-indent:${rank * 16}px" onclick="tocScrollTo('${b.id}')" oncontextmenu="return openScriptTocItemMenu(event,'${b.id}')">
+    return `<button class="toc-item" style="--toc-indent:${rank * 16}px" data-toc-block="${b.id}" onclick="tocScrollTo('${b.id}')" oncontextmenu="return openScriptTocItemMenu(event,'${b.id}')">
       <span class="toc-badge ${badgeClass[b.type] || ''}"${badgeStyle}>${badgeLabel[b.type] || '수동'}</span>
       <span class="toc-label" title="${esc(label)}">${esc(label)}</span>
     </button>`;
   }).join('');
+  queueTocHere();
 }
+
+// 선택한 블록·글자 위치가 목차 어디쯤인지 표시: 그 위치 앞의 마지막 목차 항목에 .toc-here
+var _tocHereTarget = null, _tocHereTimer = null;
+function tocPickHere(entries, point) {
+  let here = null, inside = false;
+  entries.forEach(e => {
+    if (!e.el || !point) return;
+    if (e.el === point || e.el.contains(point) || (e.el.compareDocumentPosition(point) & Node.DOCUMENT_POSITION_FOLLOWING)) here = e.btn;
+    else if (!inside && point.contains?.(e.el)) { here = e.btn; inside = true; } // 고른 블록 안의 첫 제목
+  });
+  return here;
+}
+function markTocHere() {
+  _tocHereTimer = null;
+  const rb = currentPage === 'rulebook';
+  const list = document.getElementById(rb ? 'rb-chapter-list' : 'toc-list');
+  const box = document.getElementById(rb ? 'rb-blocks-container' : 'blocks-container');
+  if (!list || !box) return;
+  const blockEl = id => id ? Array.from(box.querySelectorAll('.block')).find(el => el.dataset.id === id) || null : null;
+  const entries = Array.from(list.querySelectorAll('button')).map(btn => {
+    let el = null;
+    if (btn.dataset.tocBlock) el = blockEl(btn.dataset.tocBlock);
+    else if (btn.dataset.tocHeading) el = tocFindHeadingEl('blocks-container', _tocHeadings[btn.dataset.tocHeading]);
+    else if (btn.dataset.rbHeading) {
+      const h = _rbTocHeadings[btn.dataset.rbHeading];
+      el = h && h.chapterId === currentChapterId ? tocFindHeadingEl('rb-blocks-container', h) : null;
+    } else if (rb && btn.dataset.chapterId) {
+      const c = (curRb()?.chapters || []).find(x => x.id === btn.dataset.chapterId);
+      el = blockEl(c?.targetBlockId);
+    }
+    return { btn, el };
+  });
+  const sel = window.getSelection();
+  let point = sel?.anchorNode && box.contains(sel.anchorNode) ? sel.anchorNode : null;
+  if (!point && _tocHereTarget && box.contains(_tocHereTarget)) point = _tocHereTarget;
+  if (!point) point = box.querySelector('.block.selected');
+  const here = tocPickHere(entries, point);
+  list.querySelectorAll('.toc-here').forEach(el => { if (el !== here) el.classList.remove('toc-here'); });
+  if (here && !here.classList.contains('toc-here')) {
+    here.classList.add('toc-here');
+    here.scrollIntoView({ block: 'nearest' });
+  }
+}
+function queueTocHere() {
+  if (!_tocHereTimer) _tocHereTimer = setTimeout(markTocHere, 150);
+}
+document.addEventListener('click', e => {
+  if (!e.target?.closest?.('#blocks-container, #rb-blocks-container')) return;
+  _tocHereTarget = e.target;
+  queueTocHere();
+}, true);
+document.addEventListener('selectionchange', () => {
+  const node = window.getSelection()?.anchorNode;
+  if (node && (node.nodeType === 1 ? node : node.parentElement)?.closest?.('#blocks-container, #rb-blocks-container')) queueTocHere();
+});
 
 function tocScrollTo(blockId) {
   const el = document.querySelector(`.block[data-id="${blockId}"]`);
@@ -50937,7 +50995,7 @@ function renderRbChapterList() {
   _rbTocHeadings = [];
   function headingHtml(row, chapterId, pad) {
     var index = _rbTocHeadings.push(Object.assign({ chapterId: chapterId }, row)) - 1;
-    return '<button class="rb-toc-heading toc-heading-' + row.level + '" style="padding-left:' + pad + 'px" onclick="rbJumpToHeading(' + index + ')" title="' + esc(row.text) + '">' + esc(row.text) + '</button>';
+    return '<button class="rb-toc-heading toc-heading-' + row.level + '" style="padding-left:' + pad + 'px" data-rb-heading="' + index + '" onclick="rbJumpToHeading(' + index + ')" title="' + esc(row.text) + '">' + esc(row.text) + '</button>';
   }
   // 블록 링크 항목 아래: 그 블록 안의 제목들. 항목 이름과 같은 첫 제목은 되풀이하지 않는다.
   function headingsHtml(c, depth, shift) {
@@ -50983,6 +51041,7 @@ function renderRbChapterList() {
     }).join('') + rowsBefore(Infinity);
   }
   listEl.innerHTML = renderChapterBranch('', 0, new Set(), 0);
+  queueTocHere();
   rbAttachChapterListDnd(listEl);
 }
 
