@@ -43,3 +43,11 @@ context.openCocWeaponDbMenu({ stopPropagation() {}, currentTarget: button }, 'c'
 options[2].action();
 assert.equal(button.textContent, '+½DB');
 assert.deepEqual(saved, ['c', 's', 'weapons', 0, 'db', '+½db']);
+// 아리안로드 아이템도 같은 드래그 이동(#484). 다른 섹션·시트는 막음
+const ar = { id: 'a', templateKey: 'arianrhod2e', data: { items: [{ name: 'X' }, { name: 'Y' }, { name: 'Z' }], weapons: [{ name: 'W1' }, { name: 'W2' }] } };
+context.state.characters[0].sheets.push(ar);
+context.moveCocWeaponRow('c', 'a', 0, 3, 'items');
+assert.equal(ar.data.items.map(r => r.name).join(''), 'YZX');
+context.moveCocWeaponRow('c', 'a', 0, 2, 'weapons');
+assert.equal(ar.data.weapons.map(r => r.name).join(''), 'W1W2');
+assert.match(html, /var isRowDnd = isCocWeapons \|\| \(tpl\.key === 'arianrhod2e' && sec\.id === 'items'\)/);
