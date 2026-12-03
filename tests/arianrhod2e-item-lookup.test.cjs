@@ -16,7 +16,7 @@ const dataSheets = [
   ] },
 ];
 const look = n => JSON.parse(JSON.stringify(ctx.ar2eLookupItem(n, dataSheets)));
-assert.deepEqual(look('그리모어'), { level: '1', price: '200', weight: '1', note: '패시브. 마법 대미지 +1' });
+assert.deepEqual(look('그리모어'), { kind: '장신구', level: '1', price: '200', weight: '1', note: '패시브. 마법 대미지 +1' });
 assert.deepEqual(look(' 포 션 '), { price: '30', weight: '1', note: 'HP 회복' }, '공백 무시, 아이템 시트만, 분류 행 제외, 빈칸은 넣지 않음');
 assert.deepEqual(look('강산병'), {});
 assert.equal(ctx.ar2eLookupItem('없는 것', dataSheets), null);
