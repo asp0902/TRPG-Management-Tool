@@ -53442,6 +53442,47 @@ function applyArianrhod2eSkillLookup(chId, sheetId, rowIdx, value) {
   persist();
   renderCharacterSheet(chId);
 }
+// ── 아리안로드 2E: 「아이템」 데이터 시트 → 캐릭터 아이템 칸(#476). 품명 = 데이터 시트 「명칭」, 비고 = 「효과·해설」 ──
+var AR2E_ITEM_COLS = { level: /^레벨$/, price: /^가격$/, weight: /^중량$/, note: /효과|해설|비고/ };
+function ar2eLookupItem(name, dataSheets) {
+  var target = _ar2eNormName(name);
+  if (!target) return null;
+  var found = null;
+  (dataSheets || []).some(function(d) {
+    if (!/아이템|item/i.test(String(d.title || '')) || !Array.isArray(d.sheets)) return false;
+    return d.sheets.some(function(sh) {
+      var cols = Array.isArray(sh.columns) ? sh.columns : [];
+      var nameCol = cols.find(function(c) { return /명칭|품명|이름|name/i.test(String(c.name || '')); }) || cols[0];
+      if (!nameCol) return false;
+      var row = (Array.isArray(sh.rows) ? sh.rows : []).find(function(r) { return ds_isDataRow(r) && _ar2eNormName((r.cells || {})[nameCol.id]) === target; });
+      if (!row) return false;
+      found = {};
+      Object.keys(AR2E_ITEM_COLS).forEach(function(key) {
+        var col = cols.find(function(c) { return AR2E_ITEM_COLS[key].test(String(c.name || '').trim()); });
+        var v = col ? String(row.cells[col.id] == null ? '' : row.cells[col.id]).replace(/\s*\n\s*/g, ' ').trim() : ''; // 한 줄 칸이라 줄바꿈은 공백으로
+        if (v) found[key] = v; // 데이터 시트 빈칸은 이미 쓴 값을 지우지 않는다
+      });
+      return true;
+    });
+  });
+  return found;
+}
+function applyArianrhod2eItemLookupOnEnter(e, chId, sheetId, rowIdx, el) {
+  if (!e || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  var ch = state.characters.find(function(c) { return c.id === chId; });
+  var sheet = ch && (ch.sheets || []).find(function(s) { return s.id === sheetId; });
+  var row = sheet && sheet.templateKey === 'arianrhod2e' && Array.isArray(sheet.data?.items) ? sheet.data.items[rowIdx] : null;
+  if (!row || typeof row !== 'object') return;
+  var name = String(el.value || '').trim();
+  saveSheetRepeatCell(chId, sheetId, 'items', rowIdx, 'name', name);
+  if (!name) return;
+  var hit = ar2eLookupItem(name, state.dataSheets);
+  if (!hit) { showToast('「아이템」 데이터 시트에 「' + name + '」이(가) 없습니다.'); return; }
+  Object.assign(row, hit);
+  persist();
+  renderCharacterSheet(chId);
+}
 var _ar2eSkExpanded = {};
 function _ar2eMeasureCtx(font) {
   var c = _ar2eMeasureCtx._c || (_ar2eMeasureCtx._c = document.createElement('canvas'));
@@ -54427,6 +54468,10 @@ function renderCharacterSheet(chId) {
           if (tpl.key === 'arianrhod2e' && sec.id === 'skills' && f.id === 'name') {
             var kdHandler = 'applyArianrhod2eSkillLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
             extraAttr = ' onkeydown="' + esc(kdHandler) + '"';
+          }
+          if (tpl.key === 'arianrhod2e' && sec.id === 'items' && f.id === 'name') {
+            var itemKd = 'applyArianrhod2eItemLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
+            extraAttr = ' onkeydown="' + esc(itemKd) + '" title="품명 입력 후 Enter: 「아이템」 데이터 시트에서 불러오기"';
           }
           if (f.type === 'checkbox') {
             var checkHandler = 'saveSheetRepeatCell(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + JSON.stringify(sec.id) + ',' + rowIdx + ',' + JSON.stringify(f.id) + ',this.checked)';

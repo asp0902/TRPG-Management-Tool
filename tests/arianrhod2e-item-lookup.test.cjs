@@ -1,0 +1,24 @@
+// 아리안로드 2E 아이템 칸 ← 「아이템」 데이터 시트(#476): 품명 = 명칭, 레벨·가격·중량·비고(효과·해설)
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8').replace(/\r\n/g, '\n');
+const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)));
+assert.ok(html.includes("sec.id === 'items' && f.id === 'name'") && html.includes('applyArianrhod2eItemLookupOnEnter(event,'));
+const ctx = { ds_isDataRow: r => !r.isCategory && !r.isMemo };
+vm.createContext(ctx);
+vm.runInContext(cut('function _ar2eNormName', 'function _ar2eSkillCandidateSheets') + cut('var AR2E_ITEM_COLS', 'function applyArianrhod2eItemLookupOnEnter'), ctx);
+const cols = ['명칭', '종별', '레벨', '중량', '가격', '효과·해설'].map((name, i) => ({ id: 'c' + i, name }));
+const row = (...v) => ({ cells: Object.fromEntries(v.map((x, i) => ['c' + i, x])) });
+const dataSheets = [
+  { title: '스킬 데이터', sheets: [{ columns: cols, rows: [row('포션', '', '9', '9', '9', '스킬 시트')] }] },
+  { title: '아이템', sheets: [
+    { name: '장신구', columns: cols, rows: [{ isCategory: true, cells: { c0: '포션' } }, row('그리모어', '장신구', '1', '1', '200', '패시브.'+String.fromCharCode(10)+'마법 대미지 +1')] },
+    { name: '도구표', columns: cols, rows: [row('포션', '', '', '1', '30', 'HP 회복'), row('강산병', '', '', '', '', '')] },
+  ] },
+];
+const look = n => JSON.parse(JSON.stringify(ctx.ar2eLookupItem(n, dataSheets)));
+assert.deepEqual(look('그리모어'), { level: '1', price: '200', weight: '1', note: '패시브. 마법 대미지 +1' });
+assert.deepEqual(look(' 포 션 '), { price: '30', weight: '1', note: 'HP 회복' }, '공백 무시, 아이템 시트만, 분류 행 제외, 빈칸은 넣지 않음');
+assert.deepEqual(look('강산병'), {});
+assert.equal(ctx.ar2eLookupItem('없는 것', dataSheets), null);
+assert.equal(ctx.ar2eLookupItem('', dataSheets), null);
+console.log('arianrhod2e item lookup: ok');
