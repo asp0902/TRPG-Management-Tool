@@ -8246,9 +8246,9 @@ input.sk-score-total::-webkit-inner-spin-button, input.sk-score-total::-webkit-o
 .sh-repeat-del:hover { color: #ef4444; background: #fef2f2; }
 .sh-coc-weapon-drag { background: none; border: none; cursor: grab; color: #ccc; font-size: 14px; padding: 2px 4px; border-radius: 4px; line-height: 1; }
 .sh-coc-weapon-drag:active { cursor: grabbing; }
-.sh-repeat-table[data-template-key="coc7e"][data-section-id="weapons"] tr.dragging { opacity: 0.45; }
-.sh-repeat-table[data-template-key="coc7e"][data-section-id="weapons"] tr.drag-over-top > td { box-shadow: inset 0 2px 0 #111; }
-.sh-repeat-table[data-template-key="coc7e"][data-section-id="weapons"] tr.drag-over-bottom > td { box-shadow: inset 0 -2px 0 #111; }
+.sh-repeat-table tr.dragging { opacity: 0.45; } /* 행 드래그 표시: 모든 드래그 표(아리안로드 아이템 포함), 파란 굵은 줄(#493) */
+.sh-repeat-table tr.drag-over-top > td { box-shadow: inset 0 3px 0 #2563eb; }
+.sh-repeat-table tr.drag-over-bottom > td { box-shadow: inset 0 -3px 0 #2563eb; }
 .sh-coc-weapon-actions > * { visibility: hidden; }
 tr:hover > .sh-coc-weapon-actions > *, tr:focus-within > .sh-coc-weapon-actions > *, tr:has(+ tr:hover) > .sh-coc-weapon-actions > *, tr:has(+ tr:focus-within) > .sh-coc-weapon-actions > * { visibility: visible; }
 @media (hover: none) { .sh-coc-weapon-actions > * { visibility: visible; } }
