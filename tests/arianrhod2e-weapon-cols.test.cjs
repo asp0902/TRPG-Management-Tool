@@ -7,3 +7,6 @@ has(W + ' td:nth-child(n+2):nth-child(-n+12) { width: 64px; }');
 assert.ok(!html.includes(W + ' td:nth-child(2) { width: 84px; }'), '부위 84px 없음');
 has(W + ' td:nth-child(2) select { padding-left: 4px; padding-right: 14px;');
 console.log('arianrhod2e weapon cols: ok');
+// 장비명(1)·효과(15) 빼고 2~14칸 값 가운데(#509)
+has(W + ' td:nth-child(n+2):nth-child(-n+14) :is(input, select) { text-align: center; text-align-last: center; }');
+console.log('arianrhod2e weapon center: ok');
