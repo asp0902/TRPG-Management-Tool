@@ -54599,7 +54599,8 @@ function renderCharacterSheet(chId) {
       var isInsaneAbilities = tpl.key === 'insane' && sec.id === 'abilities';
       var isCocWeapons = tpl.key === 'coc7e' && sec.id === 'weapons';
       var isRowDnd = isCocWeapons || (tpl.key === 'arianrhod2e' && sec.id === 'items'); // 드래그로 행 순서 변경(#484)
-      var isHandleLeft = tpl.key === 'arianrhod2e' && sec.id === 'items'; // 드래그 손잡이를 행 왼쪽 끝에(#488)
+      var isHandleLeft = tpl.key === 'arianrhod2e' && sec.id === 'items';
+      var isAr2eWeapons = tpl.key === 'arianrhod2e' && sec.id === 'weapons'; // 4글자 항목명은 2/2 줄바꿈(#492) // 드래그 손잡이를 행 왼쪽 끝에(#488)
       var isInsaneRelations = tpl.key === 'insane' && sec.id === 'relations';
       var visibleFields = isInsaneAbilities ? sec.fields.filter(function(f) { return f.id !== 'effect'; }) : isCocWeapons ? sec.fields.filter(function(f) { return f.id !== 'era'; }) : sec.fields;
       var thHtml = (isHandleLeft ? '<th></th>' : '') + visibleFields.map(function(f) {
@@ -54609,7 +54610,7 @@ function renderCharacterSheet(chId) {
         }
         if (typeof f.width === 'number') return '<th style="width:' + f.width + 'px;min-width:' + f.width + 'px;max-width:' + f.width + 'px">' + esc(f.label) + '</th>'; // 열 폭 옵션(#327): 숫자=고정 px, 문자열('60%')=비율
         if (typeof f.width === 'string' && f.width) return '<th style="width:' + esc(f.width) + '">' + esc(f.label) + '</th>';
-        return '<th>' + esc(f.label) + '</th>';
+        return '<th>' + (isAr2eWeapons && f.label.length === 4 ? esc(f.label.slice(0, 2)) + '<br>' + esc(f.label.slice(2)) : esc(f.label)) + '</th>';
       }).join('') + (isDndEquipment ? '<th>합계(lb)</th>' : '') + (isCocWeapons ? '<th></th>' : '<th style="width:28px;"></th>');
       var rowsHtml = rows.map(function(row, rowIdx) {
         var isCompletedCypherRow = tpl.key === 'cypher' && sec.id === 'cyphers' && isSheetCheckboxChecked(row.completed);

@@ -55,3 +55,4 @@ assert.match(html, /\.sh-repeat-table\[data-template-key="arianrhod2e"\]\[data-s
 assert.match(html, /\{ id: 'note', label: '효과·해설', type: 'textarea', autoGrow: true \}/, '아이템 효과·해설 자동 높이(#486)');
 assert.match(html, /\[data-section-id="items"\] th:nth-child\(n\+3\):nth-child\(-n\+6\) \{ width: 64px; \}/, '숫자 칸 좁게(#486)');
 assert.match(html, /if \(isHandleLeft\) cells = '<td class="sh-coc-weapon-actions">' \+ cocWeaponActions \+ '<\/td>' \+ cells;/, '아이템 손잡이 왼쪽 끝(#488)');
+assert.match(html, /isAr2eWeapons && f\.label\.length === 4 \? esc\(f\.label\.slice\(0, 2\)\) \+ '<br>' \+ esc\(f\.label\.slice\(2\)\)/, '무기 4글자 항목명 줄바꿈(#492)');
