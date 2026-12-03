@@ -5,7 +5,7 @@ const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a
 assert.ok(html.includes("sec.id === 'items' && f.id === 'name'") && html.includes('applyArianrhod2eItemLookupOnEnter(event,'));
 const ctx = { ds_isDataRow: r => !r.isCategory && !r.isMemo };
 vm.createContext(ctx);
-vm.runInContext(cut('function _ar2eNormName', 'function _ar2eSkillCandidateSheets') + cut('var AR2E_ITEM_COLS', 'function applyArianrhod2eItemLookupOnEnter'), ctx);
+vm.runInContext(cut('function _ar2eNormName', 'function _ar2eLookupSkill') + cut('function _ar2eItemNameCol', 'function ar2eAttachNameList') + cut('var AR2E_ITEM_COLS', 'function applyArianrhod2eItemLookupOnEnter'), ctx);
 const cols = ['명칭', '종별', '레벨', '중량', '가격', '효과·해설'].map((name, i) => ({ id: 'c' + i, name }));
 const row = (...v) => ({ cells: Object.fromEntries(v.map((x, i) => ['c' + i, x])) });
 const dataSheets = [
@@ -21,4 +21,10 @@ assert.deepEqual(look(' 포 션 '), { price: '30', weight: '1', note: 'HP 회복
 assert.deepEqual(look('강산병'), {});
 assert.equal(ctx.ar2eLookupItem('없는 것', dataSheets), null);
 assert.equal(ctx.ar2eLookupItem('', dataSheets), null);
+// 자동완성 목록(#478): 아이템 = 「아이템」 시트 모든 탭의 명칭(분류 행·빈칸·중복 제외), 스킬 = 스킬 시트의 이름 열
+assert.deepEqual(Array.from(ctx.ar2eDataNames('items', dataSheets)), ['그리모어', '포션', '강산병']);
+ctx.state = { dataSheets: [{ title: '스킬 데이터', sheets: [{ columns: [{ id: 'a', name: '스킬명' }, { id: 'b', name: 'SL' }], rows: [{ cells: { a: '《올라운드》' } }, { isMemo: true, cells: { a: '메모' } }, { cells: { a: '《올라운드》' } }, { cells: { a: '《캐스트》' } }] }] }] };
+assert.deepEqual(Array.from(ctx.ar2eDataNames('skills')), ['《올라운드》', '《캐스트》']);
+assert.equal(html.split('data-names="skills" onfocus="ar2eAttachNameList(this)"').length - 1, 2, '스킬 이름 칸 두 화면 모두');
+assert.ok(html.includes('data-names="items" onfocus="ar2eAttachNameList(this)"'));
 console.log('arianrhod2e item lookup: ok');

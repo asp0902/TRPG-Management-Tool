@@ -53448,6 +53448,37 @@ function applyArianrhod2eSkillLookup(chId, sheetId, rowIdx, value) {
   renderCharacterSheet(chId);
 }
 // ── 아리안로드 2E: 「아이템」 데이터 시트 → 캐릭터 아이템 칸(#476). 품명 = 데이터 시트 「명칭」, 비고 = 「효과·해설」 ──
+// 데이터 시트를 참고하는 이름 칸 자동완성(#478): 칸에 들어갈 때마다 데이터 시트의 이름 목록으로 datalist 를 채운다(시트를 고치면 바로 반영)
+function _ar2eItemNameCol(cols) { return cols.find(function(c) { return /명칭|품명|이름|name/i.test(String(c.name || '')); }) || cols[0]; }
+function ar2eDataNames(kind, dataSheets) {
+  var tabs = [];
+  if (kind === 'skills') tabs = _ar2eSkillCandidateSheets();
+  else (dataSheets || []).forEach(function(d) { if (/아이템|item/i.test(String(d.title || '')) && Array.isArray(d.sheets)) tabs = tabs.concat(d.sheets); });
+  var seen = {}, names = [];
+  tabs.forEach(function(sh) {
+    var cols = Array.isArray(sh.columns) ? sh.columns : [];
+    var colId = kind === 'skills' ? _ar2eSkillNameColId(cols) : (_ar2eItemNameCol(cols) || {}).id;
+    if (!colId) return;
+    (Array.isArray(sh.rows) ? sh.rows : []).forEach(function(r) {
+      var name = ds_isDataRow(r) ? String((r.cells || {})[colId] == null ? '' : r.cells[colId]).trim() : '';
+      if (name && !seen[name]) { seen[name] = 1; names.push(name); }
+    });
+  });
+  return names;
+}
+function ar2eAttachNameList(el) {
+  var kind = el.dataset.names;
+  var id = 'ar2e-names-' + kind, dl = document.getElementById(id);
+  if (!dl) { dl = document.createElement('datalist'); dl.id = id; document.body.appendChild(dl); }
+  dl.replaceChildren.apply(dl, ar2eDataNames(kind, state.dataSheets).map(function(n) { var o = document.createElement('option'); o.value = n; return o; }));
+  el.setAttribute('list', id);
+  el.setAttribute('autocomplete', 'off');
+  if (el._ar2ePick) return;
+  el._ar2ePick = true;
+  el.addEventListener('input', function(e) { // 목록에서 고르면 Enter 와 같이 불러온다
+    if (e.inputType === 'insertReplacementText' || e.inputType === undefined) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+}
 var AR2E_ITEM_COLS = { level: /^레벨$/, price: /^가격$/, weight: /^중량$/, note: /효과|해설|비고/ };
 function ar2eLookupItem(name, dataSheets) {
   var target = _ar2eNormName(name);
@@ -53457,7 +53488,7 @@ function ar2eLookupItem(name, dataSheets) {
     if (!/아이템|item/i.test(String(d.title || '')) || !Array.isArray(d.sheets)) return false;
     return d.sheets.some(function(sh) {
       var cols = Array.isArray(sh.columns) ? sh.columns : [];
-      var nameCol = cols.find(function(c) { return /명칭|품명|이름|name/i.test(String(c.name || '')); }) || cols[0];
+      var nameCol = _ar2eItemNameCol(cols);
       if (!nameCol) return false;
       var row = (Array.isArray(sh.rows) ? sh.rows : []).find(function(r) { return ds_isDataRow(r) && _ar2eNormName((r.cells || {})[nameCol.id]) === target; });
       if (!row) return false;
@@ -53599,7 +53630,7 @@ function renderArianrhod2eSkillsSection(sec, rows, chId, sheetId, sheetData) {
       var oninput = saveH + ';ds_ar2eSkillAutoWidth(this)';
       var kd = '';
       if (f.id === 'name') {
-        kd = ' onkeydown="' + esc('applyArianrhod2eSkillLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)') + '"';
+        kd = ' onkeydown="' + esc('applyArianrhod2eSkillLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)') + '" data-names="skills" onfocus="ar2eAttachNameList(this)"';
       }
       return '<div class="ar2e-sk-cell">'
         + '<label>' + esc(f.label) + '</label>'
@@ -54472,11 +54503,11 @@ function renderCharacterSheet(chId) {
           }
           if (tpl.key === 'arianrhod2e' && sec.id === 'skills' && f.id === 'name') {
             var kdHandler = 'applyArianrhod2eSkillLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
-            extraAttr = ' onkeydown="' + esc(kdHandler) + '"';
+            extraAttr = ' onkeydown="' + esc(kdHandler) + '" data-names="skills" onfocus="ar2eAttachNameList(this)"';
           }
           if (tpl.key === 'arianrhod2e' && sec.id === 'items' && f.id === 'name') {
             var itemKd = 'applyArianrhod2eItemLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
-            extraAttr = ' onkeydown="' + esc(itemKd) + '" title="품명 입력 후 Enter: 「아이템」 데이터 시트에서 불러오기"';
+            extraAttr = ' onkeydown="' + esc(itemKd) + '" title="품명 입력 후 Enter(또는 목록에서 고르기): 「아이템」 데이터 시트에서 불러오기" data-names="items" onfocus="ar2eAttachNameList(this)"';
           }
           if (f.type === 'checkbox') {
             var checkHandler = 'saveSheetRepeatCell(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + JSON.stringify(sec.id) + ',' + rowIdx + ',' + JSON.stringify(f.id) + ',this.checked)';
