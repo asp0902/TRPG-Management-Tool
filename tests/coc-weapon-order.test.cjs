@@ -57,3 +57,4 @@ assert.match(html, /\[data-section-id="items"\] th:nth-child\(n\+3\):nth-child\(
 assert.match(html, /if \(isHandleLeft\) cells = '<td class="sh-coc-weapon-actions">' \+ cocWeaponActions \+ '<\/td>' \+ cells;/, '아이템 손잡이 왼쪽 끝(#488)');
 assert.match(html, /isAr2eWeapons && f\.label\.length === 4 \? esc\(f\.label\.slice\(0, 2\)\) \+ '<br>' \+ esc\(f\.label\.slice\(2\)\)/, '무기 4글자 항목명 줄바꿈(#492)');
 assert.match(html, /\n\.sh-repeat-table tr\.drag-over-top > td \{ box-shadow: inset 0 3px 0 #2563eb; \}/, '드래그 위치 표시 모든 드래그 표(#493)');
+assert.match(html, /\.sh-coc-weapon-drag \{[^}]*font-size: 10px; padding: 1px 2px;/, '드래그 손잡이 작게(#494)');
