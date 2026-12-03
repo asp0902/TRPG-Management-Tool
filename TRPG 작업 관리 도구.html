@@ -8400,6 +8400,9 @@ tr:hover > .sh-coc-weapon-actions > *, tr:focus-within > .sh-coc-weapon-actions 
 .sh-numenera-pools .np-input { width: 68px; text-align: center; border: 1px solid #ccc; border-radius: 5px; padding: 4px 4px; font-size: 14px; font-family: inherit; outline: none; }
 .sh-numenera-pools .np-input:focus { border-color: #111; }
 .sh-cypher-status-row { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
+.sh-section-row { display: flex; gap: 16px; align-items: stretch; }
+.sh-section-row > * { flex: 1 1 0; min-width: 0; }
+@media(max-width:760px) { .sh-section-row { flex-direction: column; } .sh-section-row > * { flex: 0 0 auto; } }
 .sh-cypher-status-row > .sh-section { min-width: 0; }
 .sh-cypher-damage-recovery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sh-cypher-damage-pane { min-width: 0; padding-right: 24px; }
@@ -10603,7 +10606,7 @@ const SHEET_TEMPLATES = {
   arianrhod2e: {
     key: 'arianrhod2e', label: '아리안로드 2E', version: 1,
     sections: [
-      { id: 'basic', label: '기본 정보', columns: 4, fields: [
+      { id: 'basic', label: '기본 정보', row: 'top', columns: 4, fields: [
         { id: 'charName', label: '캐릭터 이름', type: 'text', syncTarget: 'name' },
         { id: 'playerName', label: '플레이어 이름', type: 'text' },
         { id: 'guildName', label: '소속 길드', type: 'text' },
@@ -10614,7 +10617,7 @@ const SHEET_TEMPLATES = {
         { id: 'weight', label: '체중', type: 'text' },
         { id: 'catchphrase', label: '캐치프레이즈', type: 'textarea', fullWidth: true },
       ]},
-      { id: 'classes', label: '클래스', columns: 4, fields: [ // 라이프 패스보다 위(#504)
+      { id: 'classes', label: '클래스', row: 'top', columns: 4, fields: [ // 라이프 패스보다 위(#504)
         { id: 'race', label: '종족', type: 'text' },
         { id: 'totalLevel', label: '캐릭터 레벨', type: 'number', tooltip: '캐릭터가 모험자로서 얼마나 강한지를 나타내는 수치입니다. 비워 두면 1 + 세션 기록의 「레벨 업」 체크 수로 계산합니다.' },
         { id: 'mainClass', label: '메인 클래스', type: 'text' },
@@ -55035,7 +55038,18 @@ function renderCharacterSheet(chId) {
       return '<div class="sh-section" data-section-id="' + esc(sec.id) + '">' + secHdHtml
         + '<div class="sh-section-body">' + (tpl.key === 'arianrhod2e' && sec.id === 'wealth' ? ar2eSummaryHtml(sheetData, sec.id, chId, sheetId) : '') + sectionBodyHtml + '</div></div>';
     }
-  }).join('');
+  });
+  sectionsHtml = (function(parts) {
+    var out = '', i = 0;
+    while (i < parts.length) {
+      var row = orderedSections[i] && orderedSections[i].row;
+      if (!row) { out += parts[i]; i++; continue; }
+      var grp = '';
+      while (i < parts.length && orderedSections[i] && orderedSections[i].row === row) { grp += parts[i]; i++; }
+      out += '<div class="sh-section-row" data-row="' + esc(row) + '">' + grp + '</div>';
+    }
+    return out;
+  })(sectionsHtml);
 
   bodyEl.innerHTML = tabsWrap + '<div class="sh-sheet-content' + (tpl.key === 'insane' ? ' sh-sheet-insane' : '') + '">' + sectionsHtml + '</div>';
   if (tpl.key === 'dnd5e') refreshDnd5eDeathSaves(bodyEl.querySelector('.sh-dnd-death-saves'), sheetData.combat || {});
