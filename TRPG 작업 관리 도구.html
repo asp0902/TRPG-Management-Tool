@@ -10605,13 +10605,7 @@ const SHEET_TEMPLATES = {
         { id: 'weight', label: '체중', type: 'text' },
         { id: 'catchphrase', label: '캐치프레이즈', type: 'textarea', fullWidth: true },
       ]},
-      { id: 'personalLifepath', label: '라이프 패스', columns: 3, fields: [ // 출신·경위·목적 한 줄(#502)
-        { id: 'origin', label: '출신', type: 'textarea', autoGrow: true },
-        { id: 'experience', label: '경위', type: 'textarea', autoGrow: true, keepGridWidth: true },
-        { id: 'purpose', label: '목적', type: 'textarea', autoGrow: true, keepGridWidth: true },
-        { id: 'destiny', label: '운명', type: 'textarea', autoGrow: true },
-      ]},
-      { id: 'classes', label: '클래스', columns: 4, fields: [
+      { id: 'classes', label: '클래스', columns: 4, fields: [ // 라이프 패스보다 위(#504)
         { id: 'race', label: '종족', type: 'text' },
         { id: 'totalLevel', label: '캐릭터 레벨', type: 'number', tooltip: '캐릭터가 모험자로서 얼마나 강한지를 나타내는 수치입니다. 비워 두면 1 + 세션 기록의 「레벨 업」 체크 수로 계산합니다.' },
         { id: 'mainClass', label: '메인 클래스', type: 'text' },
@@ -10620,6 +10614,12 @@ const SHEET_TEMPLATES = {
         { id: 'fateClass', label: '운명 클래스', type: 'text' },
         { id: 'titleClass', label: '칭호 클래스', type: 'text' },
         { id: 'growthPoint', label: '성장점', type: 'number' },
+      ]},
+      { id: 'personalLifepath', label: '라이프 패스', columns: 3, fields: [ // 출신·경위·목적 한 줄(#502)
+        { id: 'origin', label: '출신', type: 'textarea', autoGrow: true },
+        { id: 'experience', label: '경위', type: 'textarea', autoGrow: true, keepGridWidth: true },
+        { id: 'purpose', label: '목적', type: 'textarea', autoGrow: true, keepGridWidth: true },
+        { id: 'destiny', label: '운명', type: 'textarea', autoGrow: true },
       ]},
       { id: 'growthLog', label: '세션 기록 (성장)', repeatable: true, fields: [
         { id: 'scenario', label: '시나리오명', type: 'text' },
