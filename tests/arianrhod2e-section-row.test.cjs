@@ -6,4 +6,13 @@ assert.match(html, /\{ id: 'classes', label: '클래스', row: 'top', columns: 4
 assert.match(html, /\.sh-section-row \{ display: flex;/);
 assert.match(html, /class="sh-section-row" data-row=/);
 assert.match(html, /\.sh-section-row > \* \{ flex: 0 0 auto; \}/);
+// #515: 전투 섹션 순서·row
+const _a = html.slice(html.indexOf("key: 'arianrhod2e'"));
+const _s = _a.slice(0, _a.indexOf('weapons'));
+const _ids = [...html.slice(html.indexOf("key: 'arianrhod2e'")).matchAll(/^\s{6}\{ id: '(\w+)'/gm)].map(m => m[1]);
+const _i = _ids.indexOf('combatTotals');
+assert.deepStrictEqual(_ids.slice(_i, _i + 4), ['combatTotals', 'modifiers', 'combat', 'specialChecks']);
+for (const id of ['combatTotals', 'modifiers', 'combat']) assert.match(_a, new RegExp("\\{ id: '" + id + "', label: '[^']*', row: 'combat'"));
+assert.ok(html.includes('.sh-section-row[data-row="combat"] > :first-child { flex-grow: 2; }'));
+assert.ok(html.includes('.sh-section-row .sh-ar2-vitals { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }'));
 console.log('arianrhod2e section row: ok');

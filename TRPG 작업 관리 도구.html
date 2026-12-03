@@ -8402,6 +8402,8 @@ tr:hover > .sh-coc-weapon-actions > *, tr:focus-within > .sh-coc-weapon-actions 
 .sh-cypher-status-row { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
 .sh-section-row { display: flex; gap: 16px; align-items: stretch; }
 .sh-section-row > * { flex: 1 1 0; min-width: 0; }
+.sh-section-row[data-row="combat"] > :first-child { flex-grow: 2; } /* 전투 값 카드 3열 폭(#515) */
+.sh-section-row .sh-ar2-vitals { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } /* 좁으면 카드 줄바꿈(#515) */
 @media(max-width:760px) { .sh-section-row { flex-direction: column; } .sh-section-row > * { flex: 0 0 auto; } }
 .sh-cypher-status-row > .sh-section { min-width: 0; }
 .sh-cypher-damage-recovery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -10657,19 +10659,12 @@ const SHEET_TEMPLATES = {
         { id: 'effect', label: '효과', type: 'textarea' },
         { id: 'desc', label: '해설', type: 'textarea' },
       ]},
-      { id: 'combatTotals', label: '전투 값 (자동 계산)', customType: 'arianrhod2e-combat-totals', fields: [
+      { id: 'combatTotals', label: '전투 값 (자동 계산)', row: 'combat', customType: 'arianrhod2e-combat-totals', fields: [
         { id: 'hitDice', label: '명중 추가 다이스', type: 'number' },
         { id: 'attackDice', label: '공격력 추가 다이스', type: 'number' },
         { id: 'evasionDice', label: '회피 추가 다이스', type: 'number' },
       ]},
-      { id: 'specialChecks', label: '특수 판정 (자동 계산)', customType: 'arianrhod2e-special', fields: [] },
-      { id: 'combat', label: '전투 상태 (보정)', columns: 4, fields: [
-        { id: 'phyDef', label: '물리방어 보정', type: 'number' },
-        { id: 'magDef', label: '마법방어 보정', type: 'number' },
-        { id: 'move', label: '이동력 보정', type: 'number' },
-        { id: 'initiative', label: '행동치 보정', type: 'number' },
-      ]},
-      { id: 'modifiers', label: '전투 수정치 (보정)', columns: 4, fields: [
+      { id: 'modifiers', label: '전투 수정치 (보정)', row: 'combat', columns: 2, fields: [
         { id: 'hitMod', label: '명중 보정', type: 'number' },
         { id: 'evasionMod', label: '회피 보정', type: 'number' },
         { id: 'attackPower', label: '공격력 보정', type: 'number' },
@@ -10679,6 +10674,13 @@ const SHEET_TEMPLATES = {
         { id: 'carryLimit', label: '중량 한도', type: 'number' },
         { id: 'pocketMod', label: '휴대 수정', type: 'number' },
       ]},
+      { id: 'combat', label: '전투 상태 (보정)', row: 'combat', columns: 2, fields: [
+        { id: 'phyDef', label: '물리방어 보정', type: 'number' },
+        { id: 'magDef', label: '마법방어 보정', type: 'number' },
+        { id: 'move', label: '이동력 보정', type: 'number' },
+        { id: 'initiative', label: '행동치 보정', type: 'number' },
+      ]},
+      { id: 'specialChecks', label: '특수 판정 (자동 계산)', customType: 'arianrhod2e-special', fields: [] },
       { id: 'weapons', label: '무기/방어구/장신구', repeatable: true, fields: [
         { id: 'name', label: '장비명', type: 'text' },
         { id: 'part', label: '부위', type: 'select', options: ['한손', '양손', '연금총', '커스텀', '머리', '몸통', '보조', '장신구', '탈것'] },
