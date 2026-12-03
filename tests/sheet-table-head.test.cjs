@@ -1,0 +1,5 @@
+// 캐릭터 시트 표 항목명: 글자 12px, 가운데 정렬(#489)
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8');
+assert.match(html, /\n\.sh-repeat-table th \{ font-size: 12px;[^}]*text-align: center;/);
+console.log('sheet table head: ok');
