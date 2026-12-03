@@ -53568,7 +53568,7 @@ function _ar2eItemNameCol(cols) { return cols.find(function(c) { return /명칭|
 function ar2eDataNames(kind, dataSheets) {
   var tabs = [];
   if (kind === 'skills') tabs = _ar2eSkillCandidateSheets();
-  else (dataSheets || []).forEach(function(d) { if (/아이템|item/i.test(String(d.title || '')) && Array.isArray(d.sheets)) tabs = tabs.concat(d.sheets); });
+  else (dataSheets || []).forEach(function(d) { if (/아이템|item/i.test(String(d.title || '')) && Array.isArray(d.sheets)) tabs = tabs.concat(kind === 'weapons' ? d.sheets.filter(function(sh) { return AR2E_WEAPON_SHEET_RE.test(String(sh.name || sh.title || '')); }) : d.sheets); });
   var seen = {}, names = [];
   tabs.forEach(function(sh) {
     var cols = Array.isArray(sh.columns) ? sh.columns : [];
@@ -53651,21 +53651,23 @@ function ar2eAttachNameList(el) {
 }
 document.addEventListener('scroll', function(e) { if (!_ar2eNameMenu.el || e.target !== _ar2eNameMenu.el) ar2eHideNameMenu(); }, true);
 var AR2E_ITEM_COLS = { level: /^레벨$/, price: /^가격$/, weight: /^중량$/, note: /효과|해설|비고/, kind: /^종별$/ }; // kind: 표에는 안 보이고 소도구함 조건에 씀(#497)
-function ar2eLookupItem(name, dataSheets) {
+function ar2eLookupItem(name, dataSheets, colsMap, sheetRe) { // colsMap·sheetRe: 장비용(#501)
+  colsMap = colsMap || AR2E_ITEM_COLS;
   var target = _ar2eNormName(name);
   if (!target) return null;
   var found = null;
   (dataSheets || []).some(function(d) {
     if (!/아이템|item/i.test(String(d.title || '')) || !Array.isArray(d.sheets)) return false;
     return d.sheets.some(function(sh) {
+      if (sheetRe && !sheetRe.test(String(sh.name || sh.title || ''))) return false;
       var cols = Array.isArray(sh.columns) ? sh.columns : [];
       var nameCol = _ar2eItemNameCol(cols);
       if (!nameCol) return false;
       var row = (Array.isArray(sh.rows) ? sh.rows : []).find(function(r) { return ds_isDataRow(r) && _ar2eNormName((r.cells || {})[nameCol.id]) === target; });
       if (!row) return false;
       found = {};
-      Object.keys(AR2E_ITEM_COLS).forEach(function(key) {
-        var col = cols.find(function(c) { return AR2E_ITEM_COLS[key].test(String(c.name || '').trim()); });
+      Object.keys(colsMap).forEach(function(key) {
+        var col = cols.find(function(c) { return colsMap[key].test(String(c.name || '').trim()); });
         var v = col ? String(row.cells[col.id] == null ? '' : row.cells[col.id]).replace(/\s*\n\s*/g, ' ').trim() : ''; // 한 줄 칸이라 줄바꿈은 공백으로
         if (v) found[key] = v; // 데이터 시트 빈칸은 이미 쓴 값을 지우지 않는다
       });
@@ -53673,6 +53675,39 @@ function ar2eLookupItem(name, dataSheets) {
     });
   });
   return found;
+}
+// 무기/방어구/장신구(#501): 「아이템」 데이터 시트 중 시트명에 무기·방어구·장신구가 든 것
+var AR2E_WEAPON_SHEET_RE = /무기|방어구|장신구/;
+var AR2E_WEAPON_COLS = { type: /^종별$/, part: /부위/, weight: /^중량$/, hit: /^명중\s*수정$/, attack: /^공격력$/, evasion: /^회피\s*수정$/, phyDef: /^물리\s*방어/, magDef: /^마법\s*방어/, act: /^행동\s*수정$/, move: /^이동\s*수정$/, range: /^사거리$/, price: /^가격$/, effect: /효과|해설|비고/ };
+var AR2E_WEAPON_NUM_KEYS = ['weight', 'hit', 'attack', 'evasion', 'phyDef', 'magDef', 'act', 'move'];
+var AR2E_WEAPON_PART_OPTIONS = ['한손', '양손', '연금총', '커스텀', '머리', '몸통', '보조', '장신구', '탈것'];
+function ar2eLookupWeapon(name, dataSheets) {
+  var hit = ar2eLookupItem(name, dataSheets, AR2E_WEAPON_COLS, AR2E_WEAPON_SHEET_RE);
+  if (!hit) return null;
+  AR2E_WEAPON_NUM_KEYS.forEach(function(k) { // 숫자 칸: +2 → 2, ±0 → 0, 숫자가 아니면 넣지 않음
+    if (hit[k] === undefined) return;
+    var m = String(hit[k]).replace(/^±/, '').replace(/^\+/, '').match(/^-?\d+$/);
+    if (m) hit[k] = String(parseInt(m[0], 10)); else delete hit[k];
+  });
+  if (hit.part !== undefined && AR2E_WEAPON_PART_OPTIONS.indexOf(hit.part) < 0) delete hit.part;
+  if (hit.part === undefined && hit.type === '장신구') hit.part = '장신구';
+  return hit;
+}
+function applyArianrhod2eWeaponLookupOnEnter(e, chId, sheetId, rowIdx, el) {
+  if (!e || e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  var ch = state.characters.find(function(c) { return c.id === chId; });
+  var sheet = ch && (ch.sheets || []).find(function(s) { return s.id === sheetId; });
+  var row = sheet && sheet.templateKey === 'arianrhod2e' && Array.isArray(sheet.data?.weapons) ? sheet.data.weapons[rowIdx] : null;
+  if (!row || typeof row !== 'object') return;
+  var name = String(el.value || '').trim();
+  saveSheetRepeatCell(chId, sheetId, 'weapons', rowIdx, 'name', name);
+  if (!name) return;
+  var hit = ar2eLookupWeapon(name, state.dataSheets);
+  if (!hit) { showToast('「아이템」 데이터 시트의 무기·방어구·장신구 시트에 「' + name + '」이(가) 없습니다.'); return; }
+  Object.assign(row, hit);
+  persist();
+  renderCharacterSheet(chId);
 }
 function _ar2eItemKind(it) { // 아이템 종별: 불러올 때 저장한 값, 없으면 데이터 시트에서 찾음
   return (it && it.kind) || ((ar2eLookupItem(it && it.name, state.dataSheets) || {}).kind) || '';
@@ -54727,6 +54762,10 @@ function renderCharacterSheet(chId) {
           if (tpl.key === 'arianrhod2e' && sec.id === 'skills' && f.id === 'name') {
             var kdHandler = 'applyArianrhod2eSkillLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
             extraAttr = ' onkeydown="' + esc(kdHandler) + '" data-names="skills" onfocus="ar2eAttachNameList(this)"';
+          }
+          if (tpl.key === 'arianrhod2e' && sec.id === 'weapons' && f.id === 'name') {
+            var weaponKd = 'applyArianrhod2eWeaponLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
+            extraAttr = ' onkeydown="' + esc(weaponKd) + '" title="장비명 입력 후 Enter(또는 목록에서 고르기): 「아이템」 데이터 시트의 무기·방어구·장신구에서 불러오기" data-names="weapons" onfocus="ar2eAttachNameList(this)"';
           }
           if (tpl.key === 'arianrhod2e' && sec.id === 'items' && f.id === 'name') {
             var itemKd = 'applyArianrhod2eItemLookupOnEnter(event,' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + rowIdx + ',this)';
