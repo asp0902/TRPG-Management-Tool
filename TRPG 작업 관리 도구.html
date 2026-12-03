@@ -8145,10 +8145,15 @@ input.sk-score-total::-webkit-inner-spin-button, input.sk-score-total::-webkit-o
 .sh-repeat-table tr:last-child td { border-bottom: none; }
 .sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] td { border-bottom: none; } /* 아이템 행 사이 구분선 없음(#485) */
 .sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] { table-layout: fixed; } /* 숫자 칸 좁게, 효과·해설 넓게(#486) */
-.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:nth-child(1) { width: 28px; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:nth-child(1) { width: 16px; }
 .sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:nth-child(2) { width: 22%; }
 .sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:nth-child(n+3):nth-child(-n+6) { width: 64px; }
-.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:last-child { width: 32px !important; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:last-child { width: 24px !important; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] td:first-child { padding: 4px 0; text-align: center; } /* 손잡이·✕ 여백 줄이고 늘 보이게, 숫자 칸 가운데(#499) */
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] td:last-child { padding: 4px 0 4px 2px; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] .sh-coc-weapon-actions > * { visibility: visible; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] .sh-repeat-del { padding: 2px; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] td:nth-child(n+3):nth-child(-n+6) input { text-align: center; }
 .sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] .sh-field-textarea.auto-grow { min-height: 28px; line-height: 1.5; }
 .sh-repeat-input { border: 1px solid #e4e4e4; border-radius: 5px; padding: 4px 6px; font-size: 12px; font-family: inherit; color: #222; outline: none; width: 100%; background: #fff; }
 .sh-repeat-input:focus { border-color: #111; }
