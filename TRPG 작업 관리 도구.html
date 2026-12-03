@@ -54242,9 +54242,10 @@ function ar2eSlTotals(sheetData) { // 스킬 레벨 합계·상한, 개별 상�
 const AR2E_WEAPON_PARTS = ['한손', '양손', '연금총', '커스텀'], AR2E_ARMOR_PARTS = ['머리', '몸통', '보조'];
 function ar2eCarryTotals(sheetData, strBase) { // 휴대 중량(아이템 중량×개수)/휴대 가능(근력 능력 기본치 총합), 장착한 무기·방어구 중량
   const d = sheetData || {}, m = d.modifiers || {};
-  let carry = 0, weapon = 0, armor = 0;
+  let carry = 0, weapon = 0, armor = 0, pouch = 0;
   (Array.isArray(d.items) ? d.items : []).forEach(it => {
     if (!it || typeof it !== 'object') return;
+    if (String(it.name || '').replace(/[\s《》<>]/g, '') === '벨트파우치' && !(String(it.count == null ? '' : it.count).trim() !== '' && ar2eInt(it.count) <= 0)) pouch = 2; // 벨트 파우치: 휴대 가능 중량 +2, 여러 개여도 한 번(#495)
     const count = (it.count === undefined || it.count === null || String(it.count).trim() === '') ? 1 : ar2eInt(it.count);
     carry += ar2eInt(it.weight) * count;
   });
@@ -54254,8 +54255,8 @@ function ar2eCarryTotals(sheetData, strBase) { // 휴대 중량(아이템 중량
     if (AR2E_WEAPON_PARTS.includes(row.part)) weapon += w; else if (AR2E_ARMOR_PARTS.includes(row.part)) armor += w;
   });
   const has = v => v !== undefined && v !== null && String(v).trim() !== '';
-  const carryShown = has(m.carryWeight) ? ar2eInt(m.carryWeight) : carry, limit = has(m.carryLimit) ? ar2eInt(m.carryLimit) : strBase; // 수동 입력이 있으면 그 값 우선(기존 값 보존)
-  return { carry: carryShown, limit: limit, limitManual: has(m.carryLimit), weapon: weapon, armor: armor, strBase: strBase, overCarry: carryShown > limit, overWeapon: weapon > strBase, overArmor: armor > strBase };
+  const carryShown = has(m.carryWeight) ? ar2eInt(m.carryWeight) : carry, limit = has(m.carryLimit) ? ar2eInt(m.carryLimit) : strBase + pouch; // 수동 입력이 있으면 그 값 우선(기존 값 보존)
+  return { carry: carryShown, limit: limit, limitManual: has(m.carryLimit), pouch: pouch, weapon: weapon, armor: armor, strBase: strBase, overCarry: carryShown > limit, overWeapon: weapon > strBase, overArmor: armor > strBase };
 }
 function ar2eMoneyTotals(sheetData) { // 남은 소지금 = 소지금 − 아이템 가격×개수(개수 비면 1)(#487)
   const d = sheetData || {};
@@ -54295,7 +54296,7 @@ function ar2eSummaryTexts(sheetData) { // 화면 요약 문자열·경고 여부
     bonus: { text: '보너스 ' + bonus.total + ' / ' + bonus.max + (bonus.total < bonus.max ? ' (남은 ' + bonus.remain + '점)' : ''), warn: bonus.over },
     sl: { text: 'SL 총합 ' + sl.total + ' / ' + sl.cap, warn: sl.overTotal, overRows: sl.overRows },
     money: (m => ({ text: '아이템 구입 −' + m.spent + 'G → 남은 소지금 ' + m.left + 'G', warn: m.left < 0 }))(ar2eMoneyTotals(d)),
-    carry: { text: '휴대 중량 ' + carry.carry + ' / ' + carry.limit + (carry.limitManual ? ' (중량 한도 직접 입력)' : ' (근력 기본치)'), warn: carry.overCarry }, // 중량 합계 ≤ 근력 기본치(#482)
+    carry: { text: '휴대 중량 ' + carry.carry + ' / ' + carry.limit + (carry.limitManual ? ' (중량 한도 직접 입력)' : carry.pouch ? ' (근력 기본치 + 벨트 파우치 ' + carry.pouch + ')' : ' (근력 기본치)'), warn: carry.overCarry }, // 중량 합계 ≤ 근력 기본치(#482)
     weapon: { text: '무기 ' + carry.weapon + ' · 방어구 ' + carry.armor + ' / 근력 ' + carry.strBase, warn: carry.overWeapon || carry.overArmor },
   };
 }
