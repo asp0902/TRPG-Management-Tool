@@ -3,3 +3,4 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8');
 assert.match(html, /\n\.sh-repeat-table th \{ font-size: 12px;[^}]*text-align: center;/);
 console.log('sheet table head: ok');
+assert.match(html, /\n\.sh-field-label \{ font-size: 12px;/, '칸 항목명 12px(#490)');
