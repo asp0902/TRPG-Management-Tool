@@ -8141,6 +8141,11 @@ input.sk-score-total::-webkit-inner-spin-button, input.sk-score-total::-webkit-o
 .sh-repeat-table td { padding: 4px 4px; border-bottom: 1px solid #f3f3f3; vertical-align: middle; }
 .sh-repeat-table tr:last-child td { border-bottom: none; }
 .sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] td { border-bottom: none; } /* 아이템 행 사이 구분선 없음(#485) */
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] { table-layout: fixed; } /* 숫자 칸 좁게, 효과·해설 넓게(#486) */
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:nth-child(1) { width: 22%; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:nth-child(n+2):nth-child(-n+5) { width: 64px; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] th:last-child { width: 56px !important; }
+.sh-repeat-table[data-template-key="arianrhod2e"][data-section-id="items"] .sh-field-textarea.auto-grow { min-height: 28px; line-height: 1.5; }
 .sh-repeat-input { border: 1px solid #e4e4e4; border-radius: 5px; padding: 4px 6px; font-size: 12px; font-family: inherit; color: #222; outline: none; width: 100%; background: #fff; }
 .sh-repeat-input:focus { border-color: #111; }
 .sh-repeat-check-cell { text-align: center; width: 52px; }
@@ -10681,7 +10686,7 @@ const SHEET_TEMPLATES = {
         { id: 'level', label: '레벨', type: 'number' },
         { id: 'price', label: '가격', type: 'text' },
         { id: 'weight', label: '중량', type: 'number' },
-        { id: 'note', label: '비고', type: 'text' },
+        { id: 'note', label: '효과·해설', type: 'textarea', autoGrow: true }, // 글 길이만큼 칸 높이(#486)
       ]},
       { id: 'powers', label: '파워', repeatable: true, fields: [
         { id: 'name', label: '파워명', type: 'text' },

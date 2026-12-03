@@ -52,3 +52,5 @@ context.moveCocWeaponRow('c', 'a', 0, 2, 'weapons');
 assert.equal(ar.data.weapons.map(r => r.name).join(''), 'W1W2');
 assert.match(html, /var isRowDnd = isCocWeapons \|\| \(tpl\.key === 'arianrhod2e' && sec\.id === 'items'\)/);
 assert.match(html, /\.sh-repeat-table\[data-template-key="arianrhod2e"\]\[data-section-id="items"\] td \{ border-bottom: none; \}/, '아이템 행 구분선 없음(#485)');
+assert.match(html, /\{ id: 'note', label: '효과·해설', type: 'textarea', autoGrow: true \}/, '아이템 효과·해설 자동 높이(#486)');
+assert.match(html, /\[data-section-id="items"\] th:nth-child\(n\+2\):nth-child\(-n\+5\) \{ width: 64px; \}/, '숫자 칸 좁게(#486)');
