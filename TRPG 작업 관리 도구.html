@@ -2767,6 +2767,7 @@ body.file-dragging iframe { pointer-events: none; } /* 파일을 끄는 동안 i
 }
 .scenario-folder-head:hover { background: #1a1a1a; }
 .scenario-folder-head.active { background: #2a2a2a; border-left: 3px solid #fff; padding-left: 11px; }
+.scenario-folder-head.drag-over { background: #242424; outline: 1px dashed #888; outline-offset: -2px; }
 .scenario-folder-toggle {
   width: 12px; flex: 0 0 12px; font-size: 10px; color: #666;
   text-align: center; transition: transform 0.15s, color 0.1s;
@@ -9891,6 +9892,7 @@ select.sh-field-input,
         </div>
       </div>
       <div class="bookmark-filter-wrap">
+        <div class="bookmark-tagbar" id="bookmark-folderbar" style="display:none"></div>
         <div class="bookmark-tagbar" id="bookmark-tagbar"></div>
       </div>
       <div class="bookmark-grid-wrap">
@@ -9923,6 +9925,10 @@ select.sh-field-input,
           <input class="bookmark-form-input" id="bookmark-thumb" placeholder="https://..." spellcheck="false" oninput="updateBookmarkThumbPreview()">
         </div>
         <div class="bookmark-modal-preview" id="bookmark-thumb-preview"></div>
+        <div class="bookmark-form-row">
+          <label class="bookmark-form-label" for="bookmark-folder">폴더</label>
+          <select class="bookmark-form-input" id="bookmark-folder"></select>
+        </div>
         <div class="bookmark-form-row">
           <div class="bookmark-form-label">태그</div>
           <div class="tag-editor" data-placeholder="자료, 세션, 영감"><input type="hidden" class="tag-editor-value" id="bookmark-tags" oninput="renderBookmarkTagSuggestions()"><input type="text" class="bookmark-form-input tag-editor-input" spellcheck="false" placeholder="자료, 세션, 영감" onkeydown="tagEditorKey(event,this)" onblur="tagEditorCommit(this)"><span class="record-session-tags tag-editor-chips"></span></div>
@@ -11073,7 +11079,7 @@ const SHEET_TEMPLATES = {
 // ═══════════════════════════════════════════════
 // STATE
 // ═══════════════════════════════════════════════
-let state = { scenarios: [], folders: [], cssMacroFolders: [], records: [], catalog: [], cssMacros: [], cssPopupDictionary: [], bookmarks: [], musicFolders: [], musicTagCats: null, musicTracks: [], rulebooks: [], dataSheets: [], characters: [], characterFolders: [], customFonts: [], manualFonts: [], recentFonts: [], customBulletSymbols: [], customBulletImages: [], findReplaceHistory: [], sharedMemoOwner: { memos: [] }, currentId: null };
+let state = { scenarios: [], folders: [], cssMacroFolders: [], records: [], catalog: [], cssMacros: [], cssPopupDictionary: [], bookmarks: [], bookmarkFolders: [], musicFolders: [], musicTagCats: null, musicTracks: [], rulebooks: [], dataSheets: [], characters: [], characterFolders: [], customFonts: [], manualFonts: [], recentFonts: [], customBulletSymbols: [], customBulletImages: [], findReplaceHistory: [], sharedMemoOwner: { memos: [] }, currentId: null };
 const characterSheetPopupParams = new URLSearchParams(location.search);
 const characterSheetPopupCharacterId = characterSheetPopupParams.get('characterPopup') || '';
 const characterSheetPopupSheetId = characterSheetPopupParams.get('sheet') || '';
@@ -11165,6 +11171,7 @@ function mkBookmark(url = '') {
     tags: [],
     notes: '',
     attachments: [],
+    folderId: '',
     pinned: false, pinnedAt: 0, // 상단 고정(#244)
   };
 }
@@ -11729,6 +11736,7 @@ function normalizeBookmarkRecord(input = {}) {
     tags: normalizeCssMacroTags(input?.tags ?? input?.tagText ?? input?.tag),
     notes: typeof input?.notes === 'string' ? input.notes : '',
     attachments: normalizeCatalogAttachments(input?.attachments),
+    folderId: typeof input?.folderId === 'string' ? input.folderId : '',
     pinned: input?.pinned === true,
     pinnedAt: input?.pinned === true ? (Number(input?.pinnedAt) || 0) : 0,
   };
@@ -11740,8 +11748,10 @@ function normalizeSidebarState(opts = {}) {
   state.folders = Array.isArray(state.folders) ? state.folders.map(normalizeFolderRecord) : [];
   state.cssMacroFolders = Array.isArray(state.cssMacroFolders) ? state.cssMacroFolders.map(normalizeFolderRecord) : [];
   state.characterFolders = Array.isArray(state.characterFolders) ? state.characterFolders.map(normalizeFolderRecord) : [];
+  state.bookmarkFolders = Array.isArray(state.bookmarkFolders) ? state.bookmarkFolders.map(normalizeFolderRecord) : [];
   const scenarioFolderIds = new Set(state.folders.map(folder => folder.id));
   const cssMacroFolderIds = new Set(state.cssMacroFolders.map(folder => folder.id));
+  const bookmarkFolderIds = new Set(state.bookmarkFolders.map(folder => folder.id));
   state.scenarios = Array.isArray(state.scenarios) ? state.scenarios.map(s => normalizeScenarioRecord(s, opts)) : [];
   state.records = Array.isArray(state.records) ? state.records.map(normalizeRecordEntry) : [];
   state.scenarios.forEach(scenario => {
@@ -11753,6 +11763,9 @@ function normalizeSidebarState(opts = {}) {
   });
   state.cssPopupDictionary = normalizeCssPopupDictionaryCollection(state.cssPopupDictionary);
   state.bookmarks = Array.isArray(state.bookmarks) ? state.bookmarks.map(normalizeBookmarkRecord) : [];
+  state.bookmarks.forEach(bookmark => {
+    if (bookmark.folderId && !bookmarkFolderIds.has(bookmark.folderId)) bookmark.folderId = '';
+  });
   normalizeMusicCollections();
   state.rulebooks = Array.isArray(state.rulebooks) ? state.rulebooks.map(rb => normalizeRulebookEntry(rb, opts)) : [];
   state.dataSheets = Array.isArray(state.dataSheets) ? state.dataSheets.map(normalizeDataSheetEntry) : [];
@@ -11772,6 +11785,7 @@ function normalizeSidebarState(opts = {}) {
 }
 function getSidebarFolders(page = currentPage) {
   if (page === 'character' || getCharacterSheetIdFromPage(page)) return state.characterFolders;
+  if (page === 'bookmark') return state.bookmarkFolders;
   return page === 'css-macro' ? state.cssMacroFolders : state.folders;
 }
 function getFolderById(id, page = currentPage) {
@@ -11800,7 +11814,7 @@ let lastLocalSavedAt = '';
 // ③ 항목이 있던 컬렉션이 한 번의 저장으로 0개가 되면 저장 전에 보호 스냅샷을 남긴다(저장 자체는 막지 않음).
 // 한계: 이 가드가 없는 이전 버전 탭이 이미 열려 있으면 막을 수 없다.
 const APP_STATE_META_KEY = 'meta';
-const APP_STATE_KNOWN_KEYS = ['version', 'savedAt', 'scenarios', 'folders', 'cssMacroFolders', 'records', 'catalog', 'cssMacros', 'cssPopupDictionary', 'bookmarks', 'musicFolders', 'musicTagCats', 'musicTracks', 'rulebooks', 'dataSheets', 'characters', 'characterFolders', 'customFonts', 'manualFonts', 'recentFonts', 'customBulletSymbols', 'customBulletImages', 'findReplaceHistory', 'sharedMemoOwner'];
+const APP_STATE_KNOWN_KEYS = ['version', 'savedAt', 'scenarios', 'folders', 'cssMacroFolders', 'records', 'catalog', 'cssMacros', 'cssPopupDictionary', 'bookmarks', 'bookmarkFolders', 'musicFolders', 'musicTagCats', 'musicTracks', 'rulebooks', 'dataSheets', 'characters', 'characterFolders', 'customFonts', 'manualFonts', 'recentFonts', 'customBulletSymbols', 'customBulletImages', 'findReplaceHistory', 'sharedMemoOwner'];
 let unknownStateKeys = {};   // 이 버전이 모르는 최상위 키(더 새 버전이 저장한 것) — 저장 때 그대로 되돌려 쓴다
 let appStateBlocked = null;  // { reason, unknown[] } — 설정되면 저장·동기화·스냅샷·백업 중단
 function makeStateMeta(payload) {
@@ -11841,6 +11855,7 @@ function makeStatePayload() {
     cssMacros: state.cssMacros,
     cssPopupDictionary: state.cssPopupDictionary,
     bookmarks: state.bookmarks,
+    bookmarkFolders: state.bookmarkFolders,
     musicFolders: state.musicFolders,
     musicTagCats: state.musicTagCats,
     musicTracks: state.musicTracks,
@@ -11869,6 +11884,7 @@ function applyStatePayload(raw) {
     state.cssMacros = [];
     state.cssPopupDictionary = [];
     state.bookmarks = [];
+    state.bookmarkFolders = [];
     state.musicFolders = [];
     state.musicTagCats = null;
     state.musicTracks = [];
@@ -11892,6 +11908,7 @@ function applyStatePayload(raw) {
     state.cssMacros = Array.isArray(raw.cssMacros) ? raw.cssMacros : [];
     state.cssPopupDictionary = Array.isArray(raw.cssPopupDictionary) ? raw.cssPopupDictionary : [];
     state.bookmarks = Array.isArray(raw.bookmarks) ? raw.bookmarks : [];
+    state.bookmarkFolders = Array.isArray(raw.bookmarkFolders) ? raw.bookmarkFolders : [];
     state.musicFolders = Array.isArray(raw.musicFolders) ? raw.musicFolders : [];
     state.musicTagCats = Array.isArray(raw.musicTagCats) ? raw.musicTagCats : null; // null = 아직 만든 적 없음 → 기본 분류로 채움(#323)
     state.musicTracks = Array.isArray(raw.musicTracks) ? raw.musicTracks : [];
@@ -12142,7 +12159,7 @@ if (characterSheetSyncChannel) characterSheetSyncChannel.addEventListener('messa
 // - 비주 창은 IndexedDB 에 직접 쓰지 않는다. 받는 창은 패치를 state 에 적용하고 화면을 다시 그린다.
 // - 같은 항목을 두 창이 고치면 항목 단위 마지막 쓰기 우선. 입력 중이면 포커스가 빠질 때까지 보류하고, 그 사이 내 편집이 있으면 내 것을 다시 보낸다.
 // ═══════════════════════════════════════════════
-const MULTI_WIN_KEYS = ['scenarios', 'folders', 'cssMacroFolders', 'records', 'catalog', 'cssMacros', 'cssPopupDictionary', 'bookmarks', 'musicFolders', 'musicTagCats', 'musicTracks', 'rulebooks', 'dataSheets', 'characters', 'characterFolders', 'customFonts', 'manualFonts', 'recentFonts', 'customBulletSymbols', 'customBulletImages', 'findReplaceHistory', 'sharedMemoOwner'];
+const MULTI_WIN_KEYS = ['scenarios', 'folders', 'cssMacroFolders', 'records', 'catalog', 'cssMacros', 'cssPopupDictionary', 'bookmarks', 'bookmarkFolders', 'musicFolders', 'musicTagCats', 'musicTracks', 'rulebooks', 'dataSheets', 'characters', 'characterFolders', 'customFonts', 'manualFonts', 'recentFonts', 'customBulletSymbols', 'customBulletImages', 'findReplaceHistory', 'sharedMemoOwner'];
 const multiWin = {
   id: characterSheetInstanceId,
   channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('trpg-state') : null,
@@ -12347,7 +12364,7 @@ function multiEditingNow() { // 입력 중이면 받은 패치를 보류한다
 const MULTI_PAGE_RENDER = {
   musicTracks: 'music', musicFolders: 'music', musicTagCats: 'music',
   characters: 'character', characterFolders: 'character',
-  bookmarks: 'bookmark', records: 'record', catalog: 'scenario',
+  bookmarks: 'bookmark', bookmarkFolders: 'bookmark', records: 'record', catalog: 'scenario',
   cssMacros: 'css-macro', cssMacroFolders: 'css-macro', cssPopupDictionary: 'css-macro',
   rulebooks: 'rulebook', dataSheets: 'rulebook',
   scenarios: 'script', folders: 'script',
@@ -12395,7 +12412,7 @@ function multiRenderTouched(touched) { // 보이는 페이지가 영향받을 �
   const timelineId = getRecordTimelineIdFromPage(cp);
   if (timelineId && touched.has('records')) { if (state.records.some(r => r.id === timelineId)) renderRecordTimelinePage(timelineId); else refreshAfterImport(false); }
   if (cp === 'css-macro' && pages.has('css-macro')) { ensureCssMacroHistory(); renderCssMacroPage(); refreshCssMacroTextareaHeights(document.getElementById('page-css-macro') || document); }
-  if (cp === 'bookmark' && touched.has('bookmarks')) renderBookmarkPage();
+  if (cp === 'bookmark' && pages.has('bookmark')) renderBookmarkPage();
   if (cp === 'music' && pages.has('music')) {
     renderMusicPage();
     if (musicPlaying && touched.has('musicTracks') && !state.musicTracks.some(t => t.id === musicPlaying.id)) musicCloseModal(); // 지워진 곡의 상세 창만 닫는다
@@ -14014,6 +14031,9 @@ function getSidebarFolderEntries(folderId = '') {
   if (currentPage === 'css-macro') {
     return state.cssMacros.filter(item => item.folderId === folderId);
   }
+  if (currentPage === 'bookmark') {
+    return getVisibleBookmarks().filter(b => (b.folderId || '') === folderId);
+  }
   return state.scenarios.filter(scenario => scenario.folderId === folderId).sort(compareScenarioSidebarItems); // 표시 시 제목순 정렬(#209), 저장 순서는 그대로
 }
 function updateSidebarPrimaryAction() {
@@ -14021,7 +14041,7 @@ function updateSidebarPrimaryAction() {
   const folderBtn = document.getElementById('sidebar-folder-btn');
   if (!btn) return;
   const isCharacterContext = currentPage === 'character' || !!getCharacterSheetIdFromPage(currentPage);
-  if (folderBtn) folderBtn.style.display = (currentPage === 'scenario' || currentPage === 'rulebook' || currentPage === 'bookmark') ? 'none' : '';
+  if (folderBtn) folderBtn.style.display = (currentPage === 'scenario' || currentPage === 'rulebook') ? 'none' : '';
   if (currentPage === 'music') {
     btn.textContent = '＋ 곡';
     btn.title = '새 곡 추가';
@@ -14066,6 +14086,7 @@ function createFolder() {
   persist();
   renderList();
   if (currentPage === 'character' || getCharacterSheetIdFromPage(currentPage)) renderCharacterPage();
+  if (currentPage === 'bookmark') renderBookmarkPage();
 }
 function createCharacterFolder() {
   createFolder();
@@ -14083,6 +14104,7 @@ function renameFolder(folderId, page = currentPage) {
   persist();
   renderList();
   if (page === 'character' || getCharacterSheetIdFromPage(page)) renderCharacterPage();
+  if (page === 'bookmark') renderBookmarkPage();
 }
 function deleteCharacterFolder(folderId) {
   const folder = getFolderById(folderId, 'character');
@@ -14740,16 +14762,43 @@ function createFolderElement(folder) {
 
   const addBtn = document.createElement('button');
   addBtn.className = 'scenario-folder-btn';
-  addBtn.title = currentPage === 'css-macro' ? '폴더 안에 매크로 추가' : '폴더 안에 시나리오 추가';
+  addBtn.title = currentPage === 'bookmark' ? '폴더 안에 북마크 추가' : (currentPage === 'css-macro' ? '폴더 안에 매크로 추가' : '폴더 안에 시나리오 추가');
   addBtn.innerHTML = '<i class="fa-solid fa-plus" aria-hidden="true"></i>'; addBtn.setAttribute('aria-label', addBtn.title);
   addBtn.onmousedown = event => event.stopPropagation();
   addBtn.onclick = event => {
     event.stopPropagation();
-    createNew(folder.id);
+    if (currentPage === 'bookmark') openBookmarkModal('', folder.id);
+    else createNew(folder.id);
   };
 
   actions.appendChild(renameBtn);
   actions.appendChild(addBtn);
+  if (currentPage === 'bookmark') {
+    const delBtn = document.createElement('button');
+    delBtn.className = 'scenario-folder-action del';
+    delBtn.title = '폴더 삭제';
+    delBtn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>'; delBtn.setAttribute('aria-label', delBtn.title);
+    delBtn.onmousedown = event => event.stopPropagation();
+    delBtn.onclick = event => {
+      event.stopPropagation();
+      deleteBookmarkFolder(folder.id);
+    };
+    actions.appendChild(delBtn);
+    head.ondragover = event => {
+      if (!event.dataTransfer?.types?.includes('text/x-bookmark-id')) return;
+      event.preventDefault();
+      head.classList.add('drag-over');
+    };
+    head.ondragleave = () => head.classList.remove('drag-over');
+    head.ondrop = event => {
+      head.classList.remove('drag-over');
+      const id = event.dataTransfer?.getData('text/x-bookmark-id');
+      if (!id) return;
+      event.preventDefault();
+      event.stopPropagation();
+      moveBookmarkToFolder(id, folder.id);
+    };
+  }
   head.appendChild(toggle);
   head.appendChild(name);
   head.appendChild(actions);
@@ -14757,7 +14806,9 @@ function createFolderElement(folder) {
   const children = document.createElement('div');
   children.className = 'scenario-folder-children';
   entries.forEach(entry => children.appendChild(
-    currentPage === 'css-macro' ? createCssMacroSidebarItem(entry) : createScenarioItem(entry)
+    currentPage === 'bookmark'
+      ? createBookmarkSidebarItem(entry)
+      : (currentPage === 'css-macro' ? createCssMacroSidebarItem(entry) : createScenarioItem(entry))
   ));
 
   wrap.appendChild(head);
@@ -26693,6 +26744,7 @@ function getFullBackupPayload() {
     cssMacros: state.cssMacros,
     cssPopupDictionary: state.cssPopupDictionary,
     bookmarks: state.bookmarks,
+    bookmarkFolders: state.bookmarkFolders,
     musicFolders: state.musicFolders,
     musicTagCats: state.musicTagCats,
     musicTracks: state.musicTracks,
@@ -27183,7 +27235,7 @@ function getGitHubSyncDecision(input) {
   return 'idle';
 }
 function hasGitHubSyncData() {
-  return ['scenarios','folders','cssMacroFolders','records','catalog','cssMacros','cssPopupDictionary','bookmarks','musicFolders','musicTracks','rulebooks','dataSheets','characters','characterFolders','customFonts','manualFonts','recentFonts','customBulletSymbols','findReplaceHistory']
+  return ['scenarios','folders','cssMacroFolders','records','catalog','cssMacros','cssPopupDictionary','bookmarks','bookmarkFolders','musicFolders','musicTracks','rulebooks','dataSheets','characters','characterFolders','customFonts','manualFonts','recentFonts','customBulletSymbols','findReplaceHistory']
     .some(key => Array.isArray(state[key]) && state[key].length > 0) || getSharedMemos().length > 0;
 }
 function setGitHubSyncStatus(message, type = '') {
@@ -27463,7 +27515,7 @@ function validateGitHubSyncRemoteData(data, meta, byteLength) {
   }
 }
 function importPayloadHasData(payload) {
-  return GITHUB_SYNC_DATA_KEYS.concat(['cssMacroFolders', 'cssPopupDictionary', 'characterFolders'])
+  return GITHUB_SYNC_DATA_KEYS.concat(['cssMacroFolders', 'cssPopupDictionary', 'characterFolders', 'bookmarkFolders'])
     .some(key => Array.isArray(payload?.[key]) && payload[key].length > 0)
     || (payload?.sharedMemoOwner?.memos?.length || 0) > 0;
 }
@@ -27626,7 +27678,7 @@ function rememberGitHubSync(sha, syncedAt, revision = githubSyncRevision, conten
   }
 }
 const GITHUB_SYNC_STALE_MS = 3 * 24 * 60 * 60 * 1000; // 원격본이 로컬 마지막 저장보다 이만큼 오래됐으면 위험한 pull 로 본다
-const GITHUB_SYNC_LOSS_LABELS = { scenarios: '시나리오', records: '기록', catalog: '카탈로그', cssMacros: 'CSS 매크로', bookmarks: '북마크', musicTracks: 'MUSIC 곡', musicFolders: 'MUSIC 폴더', characters: '캐릭터', rulebooks: '룰북', dataSheets: '데이터 시트', folders: '폴더', characterFolders: '캐릭터 폴더', cssMacroFolders: 'CSS 매크로 폴더' };
+const GITHUB_SYNC_LOSS_LABELS = { scenarios: '시나리오', records: '기록', catalog: '카탈로그', cssMacros: 'CSS 매크로', bookmarks: '북마크', musicTracks: 'MUSIC 곡', musicFolders: 'MUSIC 폴더', characters: '캐릭터', rulebooks: '룰북', dataSheets: '데이터 시트', folders: '폴더', characterFolders: '캐릭터 폴더', cssMacroFolders: 'CSS 매크로 폴더', bookmarkFolders: '북마크 폴더' };
 function githubSyncDiffSummary(local, remote) {
   if (Array.isArray(remote)) remote = { scenarios: remote };
   const byId = items => new Map(items.filter(item => item?.id != null).map(item => [item.id, item]));
@@ -28016,7 +28068,7 @@ function normalizeCatalogImportEntry(input = {}) {
   };
 }
 // 가져오기 payload 에 「키 자체가 없는」 컬렉션(옛 원격본·옛 백업은 musicTracks 등 새 컬렉션이 아예 없음)은 빈 값으로 만들지 않고 로컬 값을 유지한다(#358).
-const IMPORT_COLLECTION_KEYS = ['folders', 'cssMacroFolders', 'scenarios', 'records', 'catalog', 'cssMacros', 'cssPopupDictionary', 'bookmarks', 'musicFolders', 'musicTagCats', 'musicTracks', 'rulebooks', 'dataSheets', 'characters', 'characterFolders', 'customFonts', 'manualFonts', 'recentFonts', 'customBulletSymbols', 'customBulletImages', 'findReplaceHistory', 'sharedMemoOwner'];
+const IMPORT_COLLECTION_KEYS = ['folders', 'cssMacroFolders', 'scenarios', 'records', 'catalog', 'cssMacros', 'cssPopupDictionary', 'bookmarks', 'bookmarkFolders', 'musicFolders', 'musicTagCats', 'musicTracks', 'rulebooks', 'dataSheets', 'characters', 'characterFolders', 'customFonts', 'manualFonts', 'recentFonts', 'customBulletSymbols', 'customBulletImages', 'findReplaceHistory', 'sharedMemoOwner'];
 function importAbsentKeys(data) {
   if (Array.isArray(data)) return IMPORT_COLLECTION_KEYS.filter(key => key !== 'scenarios');
   return IMPORT_COLLECTION_KEYS.filter(key => key === 'sharedMemoOwner' ? !(data && data.sharedMemoOwner && typeof data.sharedMemoOwner === 'object') : !(data && Array.isArray(data[key])));
@@ -28038,6 +28090,7 @@ function makeImportPayloadRaw(data) {
       cssMacros: [],
       cssPopupDictionary: [],
       bookmarks: [],
+      bookmarkFolders: [],
       musicFolders: [],
       musicTagCats: null,
       musicTracks: [],
@@ -28067,6 +28120,7 @@ function makeImportPayloadRaw(data) {
     cssMacros: normalizeCssMacroCollection(data.cssMacros),
     cssPopupDictionary: normalizeCssPopupDictionaryCollection(data.cssPopupDictionary),
     bookmarks: Array.isArray(data.bookmarks) ? data.bookmarks.map(normalizeBookmarkRecord) : [],
+    bookmarkFolders: Array.isArray(data.bookmarkFolders) ? data.bookmarkFolders.map(normalizeFolderRecord) : [],
     musicFolders: Array.isArray(data.musicFolders) ? data.musicFolders.map(normalizeMusicFolder) : [],
     musicTagCats: Array.isArray(data.musicTagCats) ? data.musicTagCats.map(normalizeMusicTagCat) : null,
     musicTracks: Array.isArray(data.musicTracks) ? data.musicTracks.map(normalizeMusicTrack) : [],
@@ -28140,7 +28194,10 @@ function reassignImportedIdsForMerge(payload) {
     if (result.oldId) item.title = `${item.title || '매크로'} (복사본)`;
   });
   reserveAll(payload.cssPopupDictionary, state.cssPopupDictionary, cssPopupDictionaryIdMap);
+  const bookmarkFolderIdMap = new Map();
+  reserveAll(payload.bookmarkFolders, state.bookmarkFolders, bookmarkFolderIdMap);
   reserveAll(payload.bookmarks, state.bookmarks, bookmarkIdMap);
+  payload.bookmarks.forEach(bookmark => { if (bookmark.folderId) bookmark.folderId = mapImportedId(bookmark.folderId, bookmarkFolderIdMap); });
   const musicFolderIdMap = new Map();
   reserveAll(payload.musicFolders, state.musicFolders, musicFolderIdMap);
   reserveAll(payload.musicTracks, state.musicTracks, new Map());
@@ -28203,6 +28260,7 @@ function replaceStateWithImportPayload(payload) {
   state.cssMacros = payload.cssMacros;
   state.cssPopupDictionary = payload.cssPopupDictionary;
   state.bookmarks = payload.bookmarks;
+  state.bookmarkFolders = payload.bookmarkFolders || [];
   state.musicFolders = payload.musicFolders || [];
   state.musicTagCats = payload.musicTagCats || null;
   state.musicTracks = payload.musicTracks || [];
@@ -28229,6 +28287,7 @@ function mergeImportPayload(payload) {
   state.cssMacros.push(...payload.cssMacros);
   state.cssPopupDictionary.push(...payload.cssPopupDictionary);
   state.bookmarks.push(...payload.bookmarks);
+  state.bookmarkFolders.push(...(payload.bookmarkFolders || []));
   state.musicFolders.push(...(payload.musicFolders || []));
   if (payload.musicTagCats) { // 합치기: 같은 id 의 분류는 태그만 합치고, 없는 분류는 추가(#323)
     musicTagCatsEnsure();
@@ -28256,6 +28315,7 @@ function makeImportSnapshot() {
     cssMacros: state.cssMacros.slice(),
     cssPopupDictionary: state.cssPopupDictionary.slice(),
     bookmarks: state.bookmarks.slice(),
+    bookmarkFolders: state.bookmarkFolders.slice(),
     musicFolders: state.musicFolders.slice(),
     musicTagCats: state.musicTagCats ? state.musicTagCats.slice() : null,
     musicTracks: state.musicTracks.slice(),
@@ -28277,7 +28337,7 @@ function makeImportSnapshot() {
   };
 }
 function restoreImportSnapshot(snapshot) {
-  ['scenarios','folders','cssMacroFolders','records','catalog','cssMacros','cssPopupDictionary','bookmarks','musicFolders','musicTagCats','musicTracks','rulebooks','dataSheets','characters','characterFolders','customFonts','manualFonts','recentFonts','customBulletSymbols','customBulletImages','findReplaceHistory','sharedMemoOwner'].forEach(key => {
+  ['scenarios','folders','cssMacroFolders','records','catalog','cssMacros','cssPopupDictionary','bookmarks','bookmarkFolders','musicFolders','musicTagCats','musicTracks','rulebooks','dataSheets','characters','characterFolders','customFonts','manualFonts','recentFonts','customBulletSymbols','customBulletImages','findReplaceHistory','sharedMemoOwner'].forEach(key => {
     if (snapshot[key] !== undefined) state[key] = snapshot[key];
   });
   state.currentId = snapshot.currentId;
@@ -28363,7 +28423,7 @@ function refreshAfterImport(replaceMode = false) {
   }
 }
 function formatImportSummary(payload) {
-  return `${payload.scenarios.length}개의 시나리오, ${payload.folders.length}개의 시나리오 폴더, ${payload.cssMacroFolders.length}개의 CSS 매크로 폴더, ${payload.records.length}개의 세션 기록, ${payload.catalog.filter(c => c.kind !== 'series').length}개의 카탈로그 항목, ${payload.cssMacros.length}개의 매크로, ${payload.cssPopupDictionary.length}개의 CSS 팝업사전 항목, ${payload.bookmarks.length}개의 북마크, ${payload.rulebooks.length}개의 룰북, ${payload.characters.length}명의 캐릭터, ${payload.customFonts.length}개의 커스텀 폰트`;
+  return `${payload.scenarios.length}개의 시나리오, ${payload.folders.length}개의 시나리오 폴더, ${payload.cssMacroFolders.length}개의 CSS 매크로 폴더, ${payload.records.length}개의 세션 기록, ${payload.catalog.filter(c => c.kind !== 'series').length}개의 카탈로그 항목, ${payload.cssMacros.length}개의 매크로, ${payload.cssPopupDictionary.length}개의 CSS 팝업사전 항목, ${payload.bookmarks.length}개의 북마크, ${payload.bookmarkFolders.length}개의 북마크 폴더, ${payload.rulebooks.length}개의 룰북, ${payload.characters.length}명의 캐릭터, ${payload.customFonts.length}개의 커스텀 폰트`;
 }
 // ── 첨부 포함 내보내기·가져오기 (ZIP: data.json + attachments/{sha256}) ──
 // 외부 라이브러리 없이 압축 없는(STORE) ZIP 을 만들고, 읽을 때는 STORE·DEFLATE 를 지원한다. ZIP32 한계(4GB, 65535개)를 넘으면 오류.
@@ -38391,6 +38451,7 @@ function renderRecordPage() {
 
 let editingBookmarkId = null;
 let activeBookmarkTag = 'all';
+let activeBookmarkFolder = 'all';
 let bookmarkAutofillTouched = false;
 
 function getBookmarkById(bookmarkId) {
@@ -38496,6 +38557,33 @@ function setBookmarkTagFilter(tag) {
   activeBookmarkTag = tag || 'all';
   renderBookmarkPage();
 }
+function renderBookmarkFolderFilters() {
+  const wrap = document.getElementById('bookmark-folderbar');
+  if (!wrap) return;
+  const folders = Array.isArray(state.bookmarkFolders) ? state.bookmarkFolders : [];
+  if (activeBookmarkFolder !== 'all' && activeBookmarkFolder !== 'none' && !folders.some(f => f.id === activeBookmarkFolder)) {
+    activeBookmarkFolder = 'all';
+  }
+  if (!folders.length) {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.style.display = '';
+  const items = [
+    { key: 'all', label: '모든 폴더' },
+    ...folders.map(f => ({ key: f.id, label: f.name })),
+    { key: 'none', label: '폴더 없음' },
+  ];
+  wrap.innerHTML = items.map(item => `
+    <button type="button" class="bookmark-tag-filter${activeBookmarkFolder === item.key ? ' active' : ''}"
+      data-folder="${esc(item.key)}" onmousedown="event.preventDefault()" onclick="setBookmarkFolderFilter(this.dataset.folder)">${item.key !== 'all' ? '<i class="fa-solid fa-folder" aria-hidden="true"></i> ' : ''}${esc(item.label)}</button>
+  `).join('');
+}
+function setBookmarkFolderFilter(folderId) {
+  activeBookmarkFolder = folderId || 'all';
+  renderBookmarkPage();
+}
 function toggleBookmarkPin(bookmarkId) {
   const bookmark = getBookmarkById(bookmarkId);
   if (!bookmark) return;
@@ -38504,10 +38592,66 @@ function toggleBookmarkPin(bookmarkId) {
   persist();
   renderBookmarkPage();
 }
+function createBookmarkSidebarItem(bookmark) {
+  const item = document.createElement('div');
+  item.className = 'scenario-item bookmark-sidebar-item';
+  item.draggable = true;
+  item.ondragstart = event => {
+    event.dataTransfer?.setData('text/x-bookmark-id', bookmark.id);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+  };
+  const main = document.createElement('div');
+  main.className = 'scenario-item-main';
+  if (bookmark.pinned) {
+    const pin = document.createElement('i');
+    pin.className = 'fa-solid fa-thumbtack bookmark-sidebar-pin';
+    pin.setAttribute('aria-label', '고정');
+    main.appendChild(pin);
+  }
+  const name = document.createElement('span');
+  name.className = 'scenario-item-name';
+  name.textContent = name.title = getBookmarkDisplayTitle(bookmark);
+  main.appendChild(name);
+  item.appendChild(main);
+  item.onclick = () => focusBookmarkCard(bookmark.id);
+  return item;
+}
+function deleteBookmarkFolder(folderId) {
+  const folder = getFolderById(folderId, 'bookmark');
+  if (!folder) return;
+  if (!confirm('폴더를 삭제할까요? 안의 북마크는 「폴더 없음」으로 옮겨집니다.')) return;
+  state.bookmarks.forEach(bookmark => {
+    if (bookmark.folderId === folderId) bookmark.folderId = '';
+  });
+  state.bookmarkFolders = state.bookmarkFolders.filter(item => item.id !== folderId);
+  if (activeBookmarkFolder === folderId) activeBookmarkFolder = 'all';
+  persist();
+  renderBookmarkPage();
+}
+function moveBookmarkToFolder(bookmarkId, folderId = '') {
+  const bookmark = getBookmarkById(bookmarkId);
+  if (!bookmark) return;
+  if (folderId && !getFolderById(folderId, 'bookmark')) return;
+  if ((bookmark.folderId || '') === folderId) return;
+  bookmark.folderId = folderId;
+  const folder = folderId ? getFolderById(folderId, 'bookmark') : null;
+  if (folder) folder.collapsed = false;
+  persist();
+  renderBookmarkPage();
+}
 // 검색어·태그 필터를 적용한 표시 순서(카드 그리드와 왼쪽 목록 공용, #422)
 function getVisibleBookmarks() {
   const query = String(document.getElementById('bookmark-search')?.value || '').trim().toLowerCase();
+  const folderFilter = typeof activeBookmarkFolder === 'string' ? activeBookmarkFolder : 'all';
+  const validFolderIds = folderFilter === 'none'
+    ? new Set((Array.isArray(state.bookmarkFolders) ? state.bookmarkFolders : []).map(f => f.id))
+    : null;
   const visible = state.bookmarks.filter(bookmark => {
+    if (folderFilter === 'none') {
+      if (bookmark.folderId && validFolderIds.has(bookmark.folderId)) return false;
+    } else if (folderFilter !== 'all') {
+      if ((bookmark.folderId || '') !== folderFilter) return false;
+    }
     const tagMatch = activeBookmarkTag === 'all'
       || normalizeCssMacroTags(bookmark.tags).some(tag => tag.toLowerCase() === String(activeBookmarkTag).toLowerCase());
     if (!tagMatch) return false;
@@ -38524,33 +38668,31 @@ function getVisibleBookmarks() {
   return [...visible.filter(b => b.pinned).sort((a, b) => (b.pinnedAt || 0) - (a.pinnedAt || 0)), ...visible.filter(b => !b.pinned)];
 }
 function renderBookmarkSidebar(el) {
+  el.ondragover = event => {
+    if (currentPage !== 'bookmark' || event.target !== el || !event.dataTransfer?.types?.includes('text/x-bookmark-id')) return;
+    event.preventDefault();
+  };
+  el.ondrop = event => {
+    if (currentPage !== 'bookmark' || event.target !== el) return;
+    const id = event.dataTransfer?.getData('text/x-bookmark-id');
+    if (!id) return;
+    event.preventDefault();
+    moveBookmarkToFolder(id, '');
+  };
+  const folders = getSidebarFolders('bookmark');
+  const folderIds = new Set(folders.map(folder => folder.id));
   const list = getVisibleBookmarks();
-  if (!list.length) {
+  if (!list.length && !folders.length) {
     const empty = document.createElement('div');
     empty.className = 'bookmark-sidebar-empty';
     empty.textContent = '북마크 없음';
     el.appendChild(empty);
     return;
   }
-  list.forEach(bookmark => {
-    const item = document.createElement('div');
-    item.className = 'scenario-item bookmark-sidebar-item';
-    const main = document.createElement('div');
-    main.className = 'scenario-item-main';
-    if (bookmark.pinned) {
-      const pin = document.createElement('i');
-      pin.className = 'fa-solid fa-thumbtack bookmark-sidebar-pin';
-      pin.setAttribute('aria-label', '고정');
-      main.appendChild(pin);
-    }
-    const name = document.createElement('span');
-    name.className = 'scenario-item-name';
-    name.textContent = name.title = getBookmarkDisplayTitle(bookmark);
-    main.appendChild(name);
-    item.appendChild(main);
-    item.onclick = () => focusBookmarkCard(bookmark.id);
-    el.appendChild(item);
-  });
+  folders.forEach(folder => el.appendChild(createFolderElement(folder)));
+  list
+    .filter(bookmark => !bookmark.folderId || !folderIds.has(bookmark.folderId))
+    .forEach(bookmark => el.appendChild(createBookmarkSidebarItem(bookmark)));
 }
 function focusBookmarkCard(bookmarkId) {
   focusGridCard([...document.querySelectorAll('#bookmark-grid .bookmark-card')].find(c => c.dataset.bookmarkId === bookmarkId));
@@ -38568,6 +38710,7 @@ function focusGridCard(card) {
 function renderBookmarkPage() {
   const grid = document.getElementById('bookmark-grid');
   if (!grid) return;
+  renderBookmarkFolderFilters();
   renderBookmarkTagFilters();
   if (currentPage === 'bookmark') renderList(); // 왼쪽 목록도 같은 결과로
   const pinnedFirst = getVisibleBookmarks();
@@ -38600,13 +38743,20 @@ function renderBookmarkPage() {
     </article>
   `).join('');
 }
-function openBookmarkModal(bookmarkId = '') {
+function openBookmarkModal(bookmarkId = '', folderId = '') {
   editingBookmarkId = bookmarkId || null;
   const bookmark = editingBookmarkId ? getBookmarkById(editingBookmarkId) : null;
   document.getElementById('bookmark-modal-title').textContent = bookmark ? '북마크 수정' : '북마크 추가';
   document.getElementById('bookmark-url').value = bookmark?.url || '';
   document.getElementById('bookmark-title').value = bookmark?.title || '';
   document.getElementById('bookmark-thumb').value = bookmark?.thumbnail || '';
+  const folderSel = document.getElementById('bookmark-folder');
+  if (folderSel) {
+    const folders = Array.isArray(state.bookmarkFolders) ? state.bookmarkFolders : [];
+    folderSel.innerHTML = '<option value="">폴더 없음</option>' + folders.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+    const targetFolder = bookmark ? (bookmark.folderId || '') : (folderId && getFolderById(folderId, 'bookmark') ? folderId : '');
+    folderSel.value = targetFolder;
+  }
   document.getElementById('bookmark-tags').value = normalizeCssMacroTags(bookmark?.tags).map(tag => `#${tag}`).join(' ');
   tagEditorRefresh(document.getElementById('bookmark-tags'));
   document.getElementById('bookmark-notes').value = bookmark?.notes || '';
@@ -38661,6 +38811,8 @@ function saveBookmark() {
   target.url = normalizedUrl;
   target.title = String(document.getElementById('bookmark-title')?.value || '').trim();
   target.thumbnail = String(document.getElementById('bookmark-thumb')?.value || '').trim();
+  const folderVal = String(document.getElementById('bookmark-folder')?.value || '');
+  target.folderId = folderVal && getFolderById(folderVal, 'bookmark') ? folderVal : '';
   target.tags = normalizeCssMacroTags(document.getElementById('bookmark-tags')?.value || '');
   target.notes = String(document.getElementById('bookmark-notes')?.value || '').trim();
   const prevShas = (target.attachments || []).map(a => a.sha256);
