@@ -279,6 +279,7 @@ tr.ct-row-end .ct-select:focus {
   box-sizing: border-box; max-height: calc(100vh - 16px); flex-direction: column; /* 열릴 때 display:flex — 머리·추가·footer 는 고정, 목록만 스크롤 */
 }
 .clp-head { flex-shrink: 0; font-size: 10px; font-weight: 700; color: #888888; letter-spacing: 0.07em; margin-bottom: 8px; }
+.catalog-links-popover > .clp-head { font-size: 11px; letter-spacing: normal; } /* 같은 창의 「첨부 파일」 제목(.clp-attach-head 11px)과 같게 */
 .clp-empty { font-size: 11px; color: #ccc; padding: 4px 0 6px; }
 .clp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .clp-link-row {
@@ -36556,14 +36557,22 @@ function getCatalogLinkLabelOptions(value) {
   }
   return options;
 }
+function catalogLinkFaviconUrl(url) {
+  try {
+    const u = new URL(normalizeLinkUrl(url));
+    return /^https?:$/.test(u.protocol) ? u.origin + '/favicon.ico' : '';
+  } catch (e) { return ''; }
+}
 function renderCatalogLinkLabelDropdown(lk, i) {
   const value = lk.label || '';
   const options = getCatalogLinkLabelOptions(value);
   const selected = options.find(opt => opt.value === value) || options[0];
-  const selectedImageHtml = selected.image
-    ? `<img class="clp-link-label-icon${catalogLinkIconClass(selected.value)}" src="${esc(selected.image)}" alt="" onerror="this.style.display='none'">`
+  // 라벨이 없는 링크는 그 사이트의 /favicon.ico 를 로고로 쓴다(외부 서비스 없음). 그림이 안 뜨면 글자 라벨로 되돌린다.
+  const image = selected.image || (value ? '' : catalogLinkFaviconUrl(lk.url));
+  const selectedImageHtml = image
+    ? `<img class="clp-link-label-icon${catalogLinkIconClass(selected.value)}" src="${esc(image)}" alt="" onerror="this.nextElementSibling.hidden=false;this.remove()">`
     : '';
-  const selectedTextHtml = selected.image ? '' : `<span class="clp-link-label-text">${esc(selected.text)}</span>`;
+  const selectedTextHtml = `<span class="clp-link-label-text"${image ? ' hidden' : ''}>${esc(selected.text)}</span>`;
   const optionHtml = options.map(opt => catalogLinkLabelOptionHtml(opt, opt.value === value)).join('');
   return `<div class="clp-link-label-dd" data-link-label-idx="${i}">
     <button type="button" class="clp-link-label-btn" onclick="toggleLinkLabelDropdown(event, this)">
