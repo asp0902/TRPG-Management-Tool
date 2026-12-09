@@ -2853,6 +2853,9 @@ body.file-dragging iframe { pointer-events: none; } /* 파일을 끄는 동안 i
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sidebar-footer button:hover { border-color: #555; color: #ccc; }
+.sidebar-footer #viewer-export-btn { grid-column: 1 / -1; } /* #518 */
+body.trpg-viewer .sidebar-footer, body.trpg-viewer .sidebar-header-actions { display: none; }
+.trpg-viewer-bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 100000; background: #111; color: #fff; font-size: 12px; padding: 6px 14px; border-radius: 999px; opacity: 0.9; pointer-events: none; white-space: nowrap; }
 .sidebar-footer button.active { border-color: #16a34a; color: #bbf7d0; background: rgba(22,163,74,0.12); }
 .sidebar-footer #snapshot-btn.warning { border-color: #dc2626; color: #fecaca; background: rgba(220,38,38,0.12); }
 .sidebar-footer #github-sync-btn.active { border-color: #2563eb; color: #bfdbfe; background: rgba(37,99,235,0.14); }
@@ -8755,6 +8758,7 @@ select.sh-field-input,
     <button onclick="document.getElementById('import-input').click()">가져오기</button>
     <button id="github-sync-btn" onclick="openGitHubSyncModal()">동기화</button>
     <button id="snapshot-btn" onclick="openSnapshotModal()" title="자동 백업 설정과 앱 내부 스냅샷 목록">백업</button>
+    <button id="viewer-export-btn" onclick="exportViewerFile()" title="내 내용을 다른 사람에게 읽기 전용으로 보여 줄 HTML 파일(앱 + 데이터)을 저장합니다. 토큰·동기화 설정은 들어가지 않습니다.">읽기 전용 보기 파일</button>
     <input type="file" id="import-input" accept=".json,.zip" style="display:none" onchange="importAll(event)">
   </div>
 </div>
@@ -11080,6 +11084,7 @@ const SHEET_TEMPLATES = {
 // STATE
 // ═══════════════════════════════════════════════
 let state = { scenarios: [], folders: [], cssMacroFolders: [], records: [], catalog: [], cssMacros: [], cssPopupDictionary: [], bookmarks: [], bookmarkFolders: [], musicFolders: [], musicTagCats: null, musicTracks: [], rulebooks: [], dataSheets: [], characters: [], characterFolders: [], customFonts: [], manualFonts: [], recentFonts: [], customBulletSymbols: [], customBulletImages: [], findReplaceHistory: [], sharedMemoOwner: { memos: [] }, currentId: null };
+const TRPG_VIEWER = (typeof window !== 'undefined' && window.__TRPG_VIEWER__ && window.__TRPG_VIEWER__.data) ? window.__TRPG_VIEWER__ : null; // 읽기 전용 보기 파일(#518)
 const characterSheetPopupParams = new URLSearchParams(location.search);
 const characterSheetPopupCharacterId = characterSheetPopupParams.get('characterPopup') || '';
 const characterSheetPopupSheetId = characterSheetPopupParams.get('sheet') || '';
@@ -12012,6 +12017,7 @@ function queuePersistPayload(payload) {
   return job;
 }
 async function load() {
+  if (TRPG_VIEWER) { applyStatePayload(TRPG_VIEWER.data); return; } // 내 저장소는 읽지 않음(#518)
   let canMigrateToIndexedDb = true;
   try {
     const indexed = await getIndexedState();
@@ -12050,6 +12056,7 @@ async function load() {
   }
 }
 async function persistNow() {
+  if (TRPG_VIEWER) return makeStatePayload(); // 읽기 전용 보기: 저장 안 함(#518)
   if (isCharacterSheetPopupMode()) return await flushCharacterSheetPopupPersist();
   if (multiNonLeader()) { multiPost({ kind: 'full', payload: makeStatePayload() }); return makeStatePayload(); } // 비주 창의 전체 교체(가져오기·복원 등)는 주 창이 받아 저장한다
   if (persistTimer) {
@@ -12060,6 +12067,7 @@ async function persistNow() {
   return await queuePersistPayload(makeStatePayload());
 }
 function persist(options = {}) {
+  if (TRPG_VIEWER) return; // 읽기 전용 보기 파일: 저장·동기화 없음(#518)
   if (typeof ds_guardProtected === 'function') ds_guardProtected(); // 보호된 시트 변경 되돌리기(#405)
   if (isCharacterSheetPopupMode()) {
     queueCharacterSheetPopupPersist();
@@ -26779,6 +26787,58 @@ function downloadBackupJson(filename) {
 }
 function exportDatedBackup() {
   downloadBackupJson(`trpg-tool.backup.${getDateBackupStamp()}.json`);
+}
+// ── 읽기 전용 보기 파일(#518): 앱 + 내 데이터 한 파일. 받은 사람이 열면 그 데이터만 보이고 저장·동기화·편집은 하지 않는다 ──
+async function exportViewerFile() {
+  if (TRPG_VIEWER) return;
+  let source = '';
+  try {
+    const res = await fetch(location.href.split('#')[0], { cache: 'no-store' });
+    if (!res.ok) throw new Error(String(res.status));
+    source = await res.text();
+  } catch (err) {
+    alert('앱 파일을 읽지 못해 읽기 전용 보기 파일을 만들 수 없습니다. 배포된 주소(https://…)에서 다시 시도해 주세요.');
+    return;
+  }
+  const at = source.indexOf('<script');
+  if (at < 0) { alert('앱 파일 형식이 달라 읽기 전용 보기 파일을 만들 수 없습니다.'); return; }
+  const data = makeStatePayload();
+  Object.keys(data).forEach(key => { if (!APP_STATE_KNOWN_KEYS.includes(key)) delete data[key]; }); // 알 수 없는 키는 빼기
+  const json = JSON.stringify({ exportedAt: new Date().toISOString(), data }).replace(/</g, '\\u003c');
+  const html = source.slice(0, at) + '<script>window.__TRPG_VIEWER__=' + json + ';<' + '/script>\n' + source.slice(at);
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `TRPG 읽기 전용 보기 ${getDateBackupStamp().slice(0, 8)}.html`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function startViewerMode() {
+  document.body.classList.add('trpg-viewer');
+  const bar = document.createElement('div');
+  bar.className = 'trpg-viewer-bar';
+  const when = new Date(TRPG_VIEWER.exportedAt);
+  bar.textContent = '읽기 전용 보기' + (isNaN(when) ? '' : ' · ' + when.toLocaleString('ko-KR')) + ' · 바꾼 내용은 저장되지 않습니다';
+  document.body.appendChild(bar);
+  const SEARCH = 'input[id*="search"], input[class*="search"], input[placeholder*="검색"], input[placeholder*="찾"]';
+  const EDIT = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+  const target = e => (e.target && e.target.closest) ? e.target : null;
+  const isLocked = el => !!(el && el.closest(EDIT) && !el.closest(SEARCH));
+  ['beforeinput', 'paste', 'cut', 'drop'].forEach(type => window.addEventListener(type, e => {
+    if (type === 'drop' || isLocked(target(e))) { e.preventDefault(); e.stopPropagation(); }
+  }, true));
+  const FREE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Escape', 'Shift', 'Control', 'Alt', 'Meta'];
+  window.addEventListener('keydown', e => {
+    const el = target(e);
+    if (!isLocked(el)) return;
+    const copyKey = (e.ctrlKey || e.metaKey) && ['c', 'a', 'f'].includes(String(e.key).toLowerCase());
+    if (copyKey || (FREE_KEYS.includes(e.key) && !el.closest('select'))) return;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  ['mousedown', 'click'].forEach(type => window.addEventListener(type, e => {
+    const el = target(e);
+    if (el && el.closest('select, input[type="checkbox"], input[type="radio"], input[type="file"]') && !el.closest(SEARCH)) { e.preventDefault(); e.stopPropagation(); }
+  }, true));
 }
 function isAutoBackupSupported() {
   return typeof window.showSaveFilePicker === 'function' && typeof indexedDB !== 'undefined';
@@ -42658,7 +42718,8 @@ async function bootstrapApp() {
   bootMark('load-done');
   loadCustomFonts();
   updateFontDropdown();
-  if (!isCharacterSheetPopupMode()) { await multiStart(); if (multiNonLeader()) { loadCustomFonts(); updateFontDropdown(); } } // 역할(주 창/비주 창) 결정, 비주 창은 주 창의 최신 상태를 받는다(#279)
+  if (TRPG_VIEWER) startViewerMode();
+  if (!isCharacterSheetPopupMode() && !TRPG_VIEWER) { await multiStart(); if (multiNonLeader()) { loadCustomFonts(); updateFontDropdown(); } } // 역할(주 창/비주 창) 결정, 비주 창은 주 창의 최신 상태를 받는다(#279)
   try { const dsOpenId = localStorage.getItem(DS_OPEN_KEY); if (findDataSheet(dsOpenId)) { _dsEditId = dsOpenId; ensureDataSheetHistory(dsOpenId); } } catch (e) {} // 새로고침 전 열어 둔 데이터 시트(#477)
   openAppPages = normalizeAppPages(openAppPages).filter(page => {
     if (page === 'datasheet') return !!findDataSheet(_dsEditId);
@@ -42708,7 +42769,7 @@ async function bootstrapApp() {
   bootMark('first-render-done');
   // GitHub 동기화는 첫 렌더 뒤 백그라운드로(원격이 바뀌었으면 34MB 받기·적용이 끝나야 화면이 뜨던 지연 제거). 버튼은 「동기화 중」으로 보인다.
   // 동기화 pull 뒤에 웹 이미지를 dataURL 로 되돌린다(#233).
-  if (multiIsLeader()) startLeaderDuties();
+  if (!TRPG_VIEWER && multiIsLeader()) startLeaderDuties();
   bootMark('autobackup-init-done');
   bootMark('boot-done');
   console.info('[boot ms]', JSON.stringify(window.__bootTimings));
