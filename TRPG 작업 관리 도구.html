@@ -12017,7 +12017,12 @@ function queuePersistPayload(payload) {
   return job;
 }
 async function load() {
-  if (TRPG_VIEWER) { applyStatePayload(TRPG_VIEWER.data); return; } // 내 저장소는 읽지 않음(#518)
+  if (TRPG_VIEWER) { // 내 저장소는 읽지 않음(#518)
+    // 스크립트 끝까지 정의가 끝난 뒤 적용(평소 IndexedDB 읽기처럼 비동기). 동기로 적용하면 아래쪽 var(DS_RICH_ENT 등)가 아직 없어 데이터 시트 정규화가 실패함.
+    if (document.readyState === 'loading') await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+    applyStatePayload(TRPG_VIEWER.data);
+    return;
+  }
   let canMigrateToIndexedDb = true;
   try {
     const indexed = await getIndexedState();

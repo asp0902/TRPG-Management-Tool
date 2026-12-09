@@ -5,7 +5,10 @@ const cut = (a, b) => { const i = html.indexOf(a); assert.ok(i >= 0, a); return 
 assert.match(html, /const TRPG_VIEWER = \(typeof window !== 'undefined' && window\.__TRPG_VIEWER__/);
 assert.ok(cut('function persist(options = {}) {', '\n}').includes('if (TRPG_VIEWER) return;'), 'persist 저장 안 함');
 assert.ok(cut('async function persistNow() {', '\n}').includes('if (TRPG_VIEWER)'), 'persistNow 저장 안 함');
-assert.ok(cut('async function load() {', '\n}').includes('applyStatePayload(TRPG_VIEWER.data)'), '내 저장소 대신 파일 데이터');
+const loadSrc = cut('async function load() {', '\n}');
+assert.ok(loadSrc.includes('applyStatePayload(TRPG_VIEWER.data)'), '내 저장소 대신 파일 데이터');
+const domReady = loadSrc.indexOf('DOMContentLoaded');
+assert.ok(domReady >= 0 && domReady < loadSrc.indexOf('applyStatePayload(TRPG_VIEWER.data)'), '스크립트 끝난 뒤 적용(아래쪽 var 미정의 방지)');
 const boot = cut('async function bootstrapApp() {', '\n}');
 assert.ok(boot.includes('!TRPG_VIEWER) { await multiStart()') && boot.includes('!TRPG_VIEWER && multiIsLeader()) startLeaderDuties()'), '여러 창·동기화·자동 백업 시작 안 함');
 const exp = cut('async function exportViewerFile() {', '\nfunction startViewerMode');
