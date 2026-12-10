@@ -26,7 +26,7 @@ assert.match(stats, /data-coc-ledger-total=/);
 assert.doesNotMatch(stats, /sh-coc-balance-add/);
 assert.match(exported, /data-coc-ledger-field[\s\S]*?updateStandaloneCocLedgerTotals/);
 assert.match(html, /new Array\(hasStoredRows \? 1 : 3\)\.fill/);
-assert.match(stats, /title="클릭하여 특성치 전체 굴리기"/);
+assert.match(stats, /title="클릭하여 특성 전체 굴리기"/);
 assert.doesNotMatch(stats, /sh-roll-hint/);
 assert.match(html, /\.sh-sheet-content > \.sh-coc-misc-section \{ border-top: none; padding-top: 0; margin-top: 0; \}/);
 assert.match(html, /\.sh-coc-wealth-title \{ min-height: 33px; padding: 4px 12px; justify-content: center;/);
