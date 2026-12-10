@@ -10495,6 +10495,13 @@ const SHEET_TEMPLATES = {
       ], defaultRows: [
         { name: '비무장', skill: '근접전(격투)', damage: '1D3', db: '+db', range: '-', attacks: '1', ammo: '-', malf: '-', era: '' }
       ]},
+      // 주문(롤20 CoC 7판 시트와 같은 항목). 레트로 키위 내보내기(#474)는 sheet.data.spells = [{ name, cost, castTime, desc }] 로 그대로 나간다.
+      { id: 'spells', label: '주문', repeatable: true, fields: [
+        { id: 'name', label: '주문 이름', type: 'text', width: '22%' },
+        { id: 'cost', label: '비용', type: 'text', width: '14%' },
+        { id: 'castTime', label: '시전 시간', type: 'text', width: '14%' },
+        { id: 'desc', label: '설명', type: 'textarea', autoGrow: true },
+      ]},
       { id: 'gearRelations', label: '장비와 소지품/관계', customType: 'coc7e-gear-relations', rowCount: 3 },
       { id: 'backstory', label: '백스토리', columns: 2, fields: [
         { id: 'appearance', label: '겉보기', type: 'textarea', keepGridWidth: true, autoGrow: true },
