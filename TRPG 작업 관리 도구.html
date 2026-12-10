@@ -31233,6 +31233,15 @@ function ceAltEnter(e) {
     e.preventDefault();
   }
 }
+// 정보 탭 칸: Enter = 확정(칸에서 나감, 입력은 이미 syncInfo 로 저장), Shift+Enter = 줄바꿈. 목록 항목 안 Enter 는 브라우저 기본(새 항목).
+document.getElementById('panel-info').addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.key !== 'Enter' || e.defaultPrevented || isImeComposing(e) || !(t.isContentEditable || t.tagName === 'TEXTAREA')) return;
+  if (e.shiftKey) { if (t.isContentEditable) { e.preventDefault(); document.execCommand('insertLineBreak'); } return; }
+  const n = getSelection().anchorNode;
+  if (t.isContentEditable && (n?.nodeType === 3 ? n.parentElement : n)?.closest('li')) return;
+  e.preventDefault(); t.blur();
+});
 
 // ─── 포커스 추적 (툴바 동작 대상) ───
 let lastFocusedTA = null;

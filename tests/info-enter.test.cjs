@@ -1,0 +1,11 @@
+const fs = require('fs'), path = require('path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'TRPG 작업 관리 도구.html'), 'utf8').split(String.fromCharCode(13,10)).join(String.fromCharCode(10));
+const i = html.indexOf("document.getElementById('panel-info').addEventListener('keydown'");
+const fn = html.slice(i, html.indexOf('\n});', i));
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok', m); };
+ok(i > 0, '정보 탭 keydown 처리');
+ok(fn.includes('isImeComposing(e)'), '한글 조합 중 Enter 무시');
+ok(/e\.shiftKey\)[^\n]*insertLineBreak/.test(fn), 'Shift+Enter = 줄바꿈');
+ok(fn.includes("closest('li')"), '목록 항목 안 Enter = 기본(새 항목)');
+ok(/e\.preventDefault\(\); t\.blur\(\);/.test(fn), 'Enter = 확정(칸에서 나감)');
+console.log('fails=' + fails); process.exit(fails ? 1 : 0);
