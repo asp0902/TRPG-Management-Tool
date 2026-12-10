@@ -57285,7 +57285,7 @@ function renderCoc7eSkillsSection(sec, sectionData, sheetData, chId, sheetId) {
     + '</div></div>'
     + '</div>';
 
-  var colHdr = '<tr><th>성장</th><th>기능명</th><th>기본</th><th>직업</th><th>관심</th><th>성장</th><th>최종</th><th>1/2</th><th>1/5</th></tr>';
+  var colHdr = '<tr><th aria-label="성장"></th><th>기능명</th><th>기본</th><th>직업</th><th>관심</th><th>성장</th><th>최종</th><th>1/2</th><th>1/5</th></tr>';
 
   function skRow(sk) {
     var base = getCoc7ePresetSkillBase(sk, sectionData, sheetData);
@@ -57347,7 +57347,7 @@ function renderCoc7eSkillsSection(sec, sectionData, sheetData, chId, sheetId) {
       + '</tr>';
   }
   var addH = 'openCocCustomSkillModal(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + JSON.stringify(secId) + ')';
-  var colHdrCustom = '<tr><th>성장</th><th>기능명</th><th>기본</th><th>직업</th><th>관심</th><th>성장</th><th>최종</th><th>1/2</th><th>1/5</th></tr>';
+  var colHdrCustom = '<tr><th aria-label="성장"></th><th>기능명</th><th>기본</th><th>직업</th><th>관심</th><th>성장</th><th>최종</th><th>1/2</th><th>1/5</th></tr>';
   var customSection = '<div class="sk-custom-section"><div class="sk-custom-divider"></div>'
     + (customCount > 0 ? '<table class="sk-table sh-coc-skills-table sk-custom-table"><thead>' + colHdrCustom + '</thead><tbody>' + customRows + '</tbody></table>' : '')
     + '<button class="sk-add-btn" onclick="' + esc(addH) + '">＋ 기능 추가</button></div>';
