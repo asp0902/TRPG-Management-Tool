@@ -55612,6 +55612,7 @@ function renderCoc7eStatsSection(sec, sectionData, sheetData, chId, sheetId) {
   }
   function miscInp(fid, label, isText) {
     var v = sectionData[fid] !== undefined ? sectionData[fid] : '';
+    if (fid === 'armor' && v === '') v = 0; // 장갑 기본값 0(비어 있으면)
     return '<div class="sh-coc-misc-field"><span class="sh-coc-misc-label">' + esc(label) + '</span>'
       + '<input class="sh-coc-misc-input" type="' + (isText ? 'text' : 'number') + '" value="' + esc(String(v)) + '" oninput="' + esc(sf(fid, false)) + '"></div>';
   }
