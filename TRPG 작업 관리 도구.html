@@ -8014,7 +8014,7 @@ input.sk-score-total::-webkit-inner-spin-button, input.sk-score-total::-webkit-o
 .sh-coc-skills-table td:nth-child(8),
 .sh-coc-skills-table th:nth-child(9),
 .sh-coc-skills-table td:nth-child(9) { width: 28px; }
-.sh-coc-skills-table .sk-name-input { border: none; background: transparent; border-radius: 0; padding: 0 5px; text-align: left; width: 100%; max-width: 100%; height: 100%; display: block; }
+.sh-coc-skills-table .sk-name-input { font-size: 10px; /* 기능명 11→10px(머리글과 같게) */ border: none; background: transparent; border-radius: 0; padding: 0 5px; text-align: left; width: 100%; max-width: 100%; height: 100%; display: block; }
 .sh-coc-skills-table .sk-name-input.is-emphasis { font-style: italic; }
 .sh-coc-skills-table .sk-name-input.has-memo { font-weight: 700; text-decoration: underline dotted; cursor: pointer; }
 .ch-sheet-modal.sheet-wide-coc7e .sh-coc-skills-table .sk-name-input { text-align: center; padding: 0 1px; }
@@ -10480,7 +10480,7 @@ const SHEET_TEMPLATES = {
         { id: 'eraType', label: '시대 유형', type: 'select', options: ['1920년대', '현대', '기타'] },
         { id: 'eraItem', label: '시대', type: 'text' },
       ]},
-      { id: 'stats', label: '특성치', customType: 'coc7e-stats' },
+      { id: 'stats', label: '특성', customType: 'coc7e-stats' },
       { id: 'skills', label: '기능', customType: 'coc7e-skills' },
       { id: 'weapons', label: '무기', repeatable: true, fields: [
         { id: 'name', label: '이름', type: 'text' },
@@ -55719,7 +55719,7 @@ function renderCoc7eStatsSection(sec, sectionData, sheetData, chId, sheetId) {
     + '</div>';
   var rollAllH = 'rollAllCocStats(' + JSON.stringify(chId) + ',' + JSON.stringify(sheetId) + ',' + JSON.stringify(secId) + ')';
   return '<div class="sh-section">'
-    + '<div class="sh-section-hd rollable" onclick="' + esc(rollAllH) + '" title="클릭하여 특성치 전체 굴리기">' + esc(sec.label) + '</div>'
+    + '<div class="sh-section-hd rollable" onclick="' + esc(rollAllH) + '" title="클릭하여 특성 전체 굴리기">' + esc(sec.label) + '</div>'
     + '<div class="sh-section-body">'
     + '<div class="sh-coc-stats-layout">'
     + '<div class="sh-coc-stats-main"><div class="sh-coc-attrs-grid">' + attrsHtml + '</div>' + miscRow + '</div>'
