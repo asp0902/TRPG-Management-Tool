@@ -55657,7 +55657,7 @@ function renderCoc7eStatsSection(sec, sectionData, sheetData, chId, sheetId) {
     + '<div class="sh-coc-chk-stack">' + chkInp('insaneRealtime','실시간') + chkInp('insaneSummary','요약') + '</div>'
     + '</div>';
   var sanRow = '<div class="sh-coc-derived-row"><span class="sh-coc-derived-label">이성</span>'
-    + '<div class="sh-coc-derived-vals">' + numInp('sanCur','현재') + sep + calcInp('sanMax','최대', derived.sanMax) + sep + numInp('sanStart','시작치') + '</div>'
+    + '<div class="sh-coc-derived-vals">' + numInp('sanCur','현재') + sep + calcInp('sanMax','최대', derived.sanMax) + sep + calcInp('sanStart','시작치', derived.sanStart) + '</div>'
     + '</div>';
   // 광기: 이성 줄 아래 가운데 소제목, 그 아래 첫 줄 현재 정신 상태, 둘째 줄 일시적/장기적 · 남은 시간 · 광기의 발작 · 실시간/요약
   var madnessRow = '<div class="sh-coc-madness-row"><span class="sh-coc-derived-label sh-coc-madness-title">광기</span>'
@@ -56311,7 +56311,7 @@ function generateCoc7eCocofoliaJSON(chId, sheetId) {
   var sanMax = Number(derived.sanMax) || 0;
   var hpCur = statsData.hpCur !== undefined && statsData.hpCur !== '' ? parseCocSheetNumber(statsData.hpCur) : hpMax;
   var mpCur = statsData.mpCur !== undefined && statsData.mpCur !== '' ? parseCocSheetNumber(statsData.mpCur) : mpMax;
-  var sanCur = statsData.sanCur !== undefined && statsData.sanCur !== '' ? parseCocSheetNumber(statsData.sanCur) : (statsData.sanStart !== undefined && statsData.sanStart !== '' ? parseCocSheetNumber(statsData.sanStart) : sanMax);
+  var sanCur = statsData.sanCur !== undefined && statsData.sanCur !== '' ? parseCocSheetNumber(statsData.sanCur) : (derived.sanStart !== '' ? Number(derived.sanStart) : sanMax);
   var move = derived.move !== '' ? derived.move : (statsData.move !== undefined && statsData.move !== '' ? parseCocSheetNumber(statsData.move) : '');
   var build = derived.build !== '' ? String(derived.build) : (statsData.build !== undefined ? String(statsData.build) : '');
   var db = derived.damageBonus !== '' ? String(derived.damageBonus) : (statsData.damageBonus !== undefined ? String(statsData.damageBonus) : '');
@@ -56875,6 +56875,7 @@ function getCoc7eDerivedSheetState(sheetData) {
     hpMax: hpMax,
     mpMax: mpMax,
     sanMax: sanMax,
+    sanStart: pow === null ? '' : pow, // CoC 7판: 시작 이성 = 정신력
     move: move,
     damageBonus: damageBonus,
     build: build,
@@ -56930,6 +56931,7 @@ function refreshCoc7eDerivedUi(chId, sheetId) {
   setInputValue('[data-coc-derived="hpMax"]', derived.hpMax);
   setInputValue('[data-coc-derived="mpMax"]', derived.mpMax);
   setInputValue('[data-coc-derived="sanMax"]', derived.sanMax);
+  setInputValue('[data-coc-derived="sanStart"]', derived.sanStart);
   setInputValue('[data-coc-derived="move"]', derived.move);
   setInputValue('[data-coc-derived="damageBonus"]', derived.damageBonus);
   setInputValue('[data-coc-derived="build"]', derived.build);
