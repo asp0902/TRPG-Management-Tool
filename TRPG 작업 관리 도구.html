@@ -7656,6 +7656,17 @@ body.ds-dragging-active, body.ds-dragging-active * { cursor: grabbing !important
 .ch-sheet-no-template { text-align: center; padding: 48px 20px; color: #bbb; font-size: 14px; }
 /* Sheet section */
 .sh-section { border: 1px solid #ebebeb; border-radius: 10px; overflow: hidden; }
+.sh-coc-armor .sh-section-body { display: grid; gap: 10px; padding: 12px 14px; }
+.sh-coc-armor-top { display: grid; gap: 6px; max-width: 480px; padding-bottom: 10px; border-bottom: 1px solid #ebebeb; }
+.sh-coc-armor-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 16px; }
+.sh-coc-armor-cell { display: grid; grid-template-columns: auto 1fr 64px 28px; align-items: center; gap: 4px; }
+.sh-coc-armor-top .sh-coc-armor-cell { grid-template-columns: 1fr 80px 28px; }
+.sh-coc-armor-label { font-size: 12px; font-weight: 700; color: #555; min-width: 3.5em; }
+.sh-coc-armor-roll { border: 1px solid #e4e4e4; border-radius: 6px; background: #fff; height: 28px; min-width: 28px; cursor: pointer; color: #333; font: inherit; font-size: 12px; }
+.sh-coc-armor-roll:hover { border-color: #999; }
+.sh-coc-armor-foot { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.sh-coc-armor-roll.is-hit { padding: 0 10px; font-weight: 700; }
+.sh-coc-armor-result { font-size: 12px; color: #333; }
 .sh-section-hd { padding: 9px 14px; background: #f8f8f8; border-bottom: 1px solid #ebebeb; font-size: 14px; font-weight: 800; color: #555; letter-spacing: 0.06em; text-transform: uppercase; }
 .sh-cypher-section-hd { display: flex; align-items: center; gap: 8px; }
 .sh-cypher-count { display: inline-flex; align-items: center; gap: 3px; letter-spacing: 0; }
@@ -10502,6 +10513,8 @@ const SHEET_TEMPLATES = {
         { id: 'castTime', label: '시전 시간', type: 'text', width: '14%' },
         { id: 'desc', label: '설명', type: 'textarea', autoGrow: true },
       ]},
+      // 방어구(롤20 CoC 7판 시트와 같은 배치). 값은 sheet.data.armor = { head, body }, sheet.data.armorParts = { head, leftArm, chest, rightArm, leftLeg, abdomen, rightLeg } 각 { item, value }(레트로 키위와 공통).
+      { id: 'armorSet', label: '방어구', customType: 'coc7e-armor' },
       { id: 'gearRelations', label: '장비와 소지품/관계', customType: 'coc7e-gear-relations', rowCount: 3 },
       { id: 'backstory', label: '백스토리', columns: 2, fields: [
         { id: 'appearance', label: '겉보기', type: 'textarea', keepGridWidth: true, autoGrow: true },
@@ -54927,6 +54940,7 @@ function renderCharacterSheet(chId) {
       var sectionData = (sheetData[sec.id] && typeof sheetData[sec.id] === 'object') ? sheetData[sec.id] : {};
       return renderCoc7eSkillsSection(sec, sectionData, sheetData, chId, sheetId);
     }
+    if (sec.customType === 'coc7e-armor') return renderCoc7eArmorSection(sec, sheetData, chId, sheetId);
     if (sec.customType === 'coc7e-gear-relations') {
       var sectionData = (sheetData[sec.id] && typeof sheetData[sec.id] === 'object') ? sheetData[sec.id] : {};
       return renderCoc7eGearRelationsSection(sec, sectionData, chId, sheetId);
@@ -57537,6 +57551,50 @@ function handleCocSupportCellKeydown(event, chId, sheetId, sectionId, listId, ro
   addCocSupportRow(chId, sheetId, sectionId, listId, 'name');
 }
 
+var COC7E_ARMOR_PARTS = [['head', '머리'], ['leftArm', '왼팔'], ['chest', '가슴'], ['rightArm', '오른팔'], ['leftLeg', '왼다리'], ['abdomen', '복부'], ['rightLeg', '오른다리']];
+// 명중 부위: 롤20 공식 CoC 7판 시트(roll_body_hit_loc, 1D20) 표 그대로 — 눈 이하이면 그 부위
+var COC7E_HIT_LOCATIONS = [[3, 'rightLeg'], [6, 'leftLeg'], [10, 'abdomen'], [15, 'chest'], [17, 'rightArm'], [19, 'leftArm'], [20, 'head']];
+function renderCoc7eArmorSection(sec, sheetData, chId, sheetId) {
+  var ids = JSON.stringify(chId) + ',' + JSON.stringify(sheetId);
+  function cell(key, part, label, itemPh) {
+    var d = (sheetData[key] && sheetData[key][part]) || {};
+    var save = function(prop) { return 'saveCoc7eArmor(' + ids + ',' + JSON.stringify(key) + ',' + JSON.stringify(part) + ',' + JSON.stringify(prop) + ',this.value)'; };
+    var name = label || itemPh;
+    return '<div class="sh-coc-armor-cell" data-armor-part="' + esc(part) + '">' + (label ? '<span class="sh-coc-armor-label">' + esc(label) + '</span>' : '')
+      + '<input class="sh-field-input" type="text" placeholder="' + esc(itemPh) + '" aria-label="' + esc(name + ' 방어구') + '" value="' + esc(String(d.item || '')) + '" oninput="' + esc(save('item')) + '">'
+      + '<input class="sh-field-input sh-coc-armor-value" type="text" placeholder="방어" aria-label="' + esc(name + ' 방어') + '" value="' + esc(String(d.value || '')) + '" oninput="' + esc(save('value')) + '">'
+      + '<button type="button" class="sh-coc-armor-roll" title="' + esc(name) + ' 방어 굴리기" aria-label="' + esc(name) + ' 방어 굴리기" data-armor-name="' + esc(name) + '" onclick="rollCoc7eArmor(this)"><i class="fa-solid fa-dice"></i></button></div>';
+  }
+  var parts = {};
+  COC7E_ARMOR_PARTS.forEach(function(p) { parts[p[0]] = cell('armorParts', p[0], p[1], '아이템'); });
+  return '<div class="sh-section sh-coc-armor"><div class="sh-section-hd">' + esc(sec.label) + '</div><div class="sh-section-body">'
+    + '<div class="sh-coc-armor-top">' + cell('armor', 'head', '', '머리') + cell('armor', 'body', '', '몸') + '</div>'
+    + '<div class="sh-coc-armor-parts"><span></span>' + parts.head + '<span></span>' + parts.leftArm + parts.chest + parts.rightArm + parts.leftLeg + parts.abdomen + parts.rightLeg + '</div>'
+    + '<div class="sh-coc-armor-foot"><button type="button" class="sh-coc-armor-roll is-hit" onclick="rollCoc7eHitLocation(this)">명중 부위 <i class="fa-solid fa-dice"></i></button>'
+    + '<output class="sh-coc-armor-result" aria-live="polite"></output></div></div></div>';
+}
+function saveCoc7eArmor(chId, sheetId, key, part, prop, value) {
+  var ch = state.characters.find(function(c) { return c.id === chId; });
+  var sheet = ch && (ch.sheets || []).find(function(s) { return s.id === sheetId; });
+  if (!sheet) return;
+  if (!sheet.data) sheet.data = {};
+  var group = sheet.data[key] = (sheet.data[key] && typeof sheet.data[key] === 'object') ? sheet.data[key] : {};
+  group[part] = Object.assign({}, group[part], { [prop]: value });
+  persist();
+}
+function rollCoc7eArmor(button) {
+  var cellEl = button.closest('.sh-coc-armor-cell');
+  var out = button.closest('.sh-coc-armor').querySelector('.sh-coc-armor-result');
+  var formula = cellEl.querySelector('.sh-coc-armor-value').value.trim();
+  var value = formula ? evalDiceFormula(formula) : null;
+  out.textContent = button.dataset.armorName + ' 방어 · ' + (value === null ? (formula ? formula + ' = 식 오류' : '방어 값 없음') : formula + ' = ' + value);
+}
+function rollCoc7eHitLocation(button) {
+  var roll = evalDiceFormula('1D20');
+  var part = COC7E_HIT_LOCATIONS.find(function(r) { return roll <= r[0]; })[1];
+  var label = COC7E_ARMOR_PARTS.find(function(p) { return p[0] === part; })[1];
+  button.closest('.sh-coc-armor').querySelector('.sh-coc-armor-result').textContent = '명중 부위 · 1D20 = ' + roll + ' → ' + label;
+}
 function renderCoc7eGearRelationsSection(sec, sectionData, chId, sheetId) {
   sectionData = (sectionData && typeof sectionData === 'object' && !Array.isArray(sectionData)) ? sectionData : {};
   var secId = sec.id;
